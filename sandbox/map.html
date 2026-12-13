@@ -368,7 +368,8 @@ map.once('style.load', async () => {
   map.addLayer({ id: 'camCluN', type: 'symbol', source: 'cams', filter: ['has', 'point_count'],
     layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-allow-overlap': true } });
   map.addLayer({ id: 'camPt', type: 'symbol', source: 'cams', filter: ['!', ['has', 'point_count']],
-    layout: { 'icon-image': ['case', ['==', ['get', 'd'], 2], 'cam-ok', ['==', ['get', 'd'], 1], 'cam-auto', ['==', ['get', 'k'], 2], 'cam-v', 'cam-i'], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, 0.8, 15, 1.15] } });
+    layout: { 'icon-image': ['case', ['==', ['get', 'd'], 2], 'cam-ok', ['==', ['get', 'd'], 1], 'cam-auto', ['==', ['get', 'k'], 2], 'cam-v', 'cam-i'], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, 0.8, 15, 1.15] },
+    paint: { 'icon-opacity': ['case', ['boolean', ['feature-state', 'dim'], false], 0.4, 1] } });   // dim: covered by a closer cam (camfleet.js)
   map.on('sourcedata', (e) => { if (e.sourceId === 'cars' && e.isSourceLoaded) carsBusy = false; });
   map.on('click', 'camClu', (e) => map.easeTo({ center: e.features[0].geometry.coordinates, zoom: map.getZoom() + 2.5 }));
   map.on('click', 'camPt', (e) => { if (typeof tw !== 'undefined' && tw.move) return; openCamAt(+e.features[0].properties.i); });
@@ -668,7 +669,7 @@ function camMarks() {
     }
     if (i !== undefined) CAMD.set(i, Math.max(st, CAMD.get(i) || 0));
   }
-  s.setData(FC(CAMS.map(([lo, la, k], i) => ({ type: 'Feature', properties: { i, k, d: CAMD.get(i) || 0 }, geometry: { type: 'Point', coordinates: [lo, la] } }))));
+  s.setData(FC(CAMS.map(([lo, la, k], i) => ({ type: 'Feature', id: i, properties: { i, k, d: CAMD.get(i) || 0 }, geometry: { type: 'Point', coordinates: [lo, la] } }))));
   camStat();
   return true;
 }

@@ -27,6 +27,7 @@ const FLEET = {
   DRAW_MS: 6,         // time per animation frame spent warping fleet pictures
   ATTACH: 3,          // new streams started per second
   KEEP: 30e3,         // a camera that leaves the view is kept this long (panning back and forth)
+  OVERLAP: 0.2,       // two ground pictures sharing more than this much: only the more relevant one is drawn
   cams: new Map(),    // camera index -> state
   info: new Map(),    // camera index -> details from /cam (cached for the session)
   perf: { ema: 16, last: 0, adjT: 0, rr: 0 },
@@ -205,18 +206,76 @@ function fleetAdapt() {   // grow / shrink the live limit from the measured fram
   else if (fps < 25) FLEET.live = Math.max(FLEET.LIVE_MIN, FLEET.live - 2);
   else if (fps > 45 && liveNow >= FLEET.live) FLEET.live = Math.min(FLEET.LIVE_MAX, FLEET.live + 1);
 }
+// Declutter: where cameras' ground pictures cover the same road, only the most relevant one is drawn (and streamed).
+// Relevance: the camera open in the window always wins; then the one whose picture is nearest the middle of the
+// screen, with yours (green) counted as twice as close and the one already shown a bit closer (no flicker while
+// panning). A loser comes back as soon as nothing more relevant overlaps it; opening it makes it the winner.
+const FOOT_N = 10;   // footprint samples per side
+function fleetFoot(s) {   // the ground picture's outline (local meters) + sample points inside it; null if none
+  if (!s.view || !s.fit) return null;
+  const tr = trimRect(s), key = s.view.W + ':' + s.fit.H.join(',') + ':' + (tr ? tr.P.join(',') : '');
+  if (s.foot && s.foot.key === key) return s.foot;
+  const V = s.view, P = [[0, V.cut], [V.W, V.cut], [V.W, V.H], [0, V.H]].map(([u, v]) => applyH(s.fit.H, u, v))
+    .filter((g) => g.w > 0).map((g) => [g.x, g.y]);
+  s.foot = { key, P: null, pts: [] };
+  if (P.length < 3) return null;
+  const inside = (q) => inPoly(q, P) && (!tr || inPoly(q, tr.P));
+  // samples spread over the PICTURE (a long thin ground trapezoid would get almost none from a ground-box grid)
+  for (let i = 0; i < FOOT_N; i++) for (let j = 0; j < FOOT_N; j++) {
+    const g = applyH(s.fit.H, ((i + 0.5) / FOOT_N) * V.W, V.cut + ((j + 0.5) / FOOT_N) * (V.H - V.cut)), q = [g.x, g.y];
+    if (g.w > 0 && (!tr || inPoly(q, tr.P))) s.foot.pts.push(q);
+  }
+  if (!s.foot.pts.length) return null;
+  s.foot.P = P; s.foot.tr = tr; s.foot.inside = inside;
+  const n = s.foot.pts.length;
+  s.foot.c = [s.foot.pts.reduce((a, q) => a + q[0], 0) / n, s.foot.pts.reduce((a, q) => a + q[1], 0) / n];
+  return s.foot;
+}
+function inPoly([x, y], P) {
+  let c = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++)
+    if ((P[i][1] > y) !== (P[j][1] > y) && x < ((P[j][0] - P[i][0]) * (y - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c;
+  return c;
+}
+const footCover = (a, b) => a.pts.filter((q) => b.inside(q)).length / a.pts.length;   // share of a under b
+function fleetDeclutter(list) {   // -> the cameras to leave off the map
+  const out = new Set(); if (!A || !A.proj) return out;
+  const win = [], c = map.project(map.getCenter());
+  const tf = tw && tw.proj && fleetFoot(tw); if (tf) win.push(tf);
+  const rank = list.map((s) => {
+    const f = fleetFoot(s); if (!f) return null;
+    const p = map.project(osmLonLat(A.proj, f.c[0], f.c[1]));
+    let d = Math.hypot(p.x - c.x, p.y - c.y);
+    if (camManual(s.cam.name)) d *= 0.5;
+    if (s.show) d *= 0.75;
+    return { s, f, d };
+  }).filter(Boolean).sort((a, b) => a.d - b.d);
+  for (const r of rank) {
+    if (win.some((w) => footCover(r.f, w) > FLEET.OVERLAP || footCover(w, r.f) > FLEET.OVERLAP)) out.add(r.s);
+    else win.push(r.f);
+  }
+  return out;
+}
 function fleetTick() {   // once a second: attach a few, govern, keep shown/hidden right, follow PTZ moves
   if (!FLEET.cams.size) return;
   [...FLEET.cams.values()].filter((s) => s.pending).sort((a, b) => a.rank - b.rank).slice(0, FLEET.ATTACH).forEach((s) => fleetAttach(s));
+  const can = [];
   for (const s of FLEET.cams.values()) {
     if (!s.cam || !s.v) continue;
     if (s.needLoad && A) { s.needLoad = false; fleetLoad(s); }
-    if (sameCam(s)) { s.inWin = true; if (s.show) { s.show = false; buildProj(s); } continue; }   // the window has it
+    if (sameCam(s)) { s.inWin = true; s.under = false; if (s.show) { s.show = false; buildProj(s); } continue; }   // the window has it
     if (s.inWin) {   // the window just let go: pick up whatever it saved (new calibration, new views)
       s.inWin = false;
       if (localStorage.getItem('twin:' + s.cam.name) !== s.savedAt) { s.view = null; s.camP = null; fleetLoad(s); }
     }
-    const show = fleetAll() && !!s.view && !s.ptz.held && !camOff(s) && (!driveOn() || camManual(s.cam.name));   // drive: yours only   // Off for this camera: not drawn, so not streamed either
+    // drive: yours only; Off for this camera: not drawn, so not streamed either
+    if (fleetAll() && !!s.view && !s.ptz.held && !camOff(s) && (!driveOn() || camManual(s.cam.name))) can.push(s);
+    else if (s.show || s.under) { s.show = s.under = false; buildProj(s); fleetDim(s); }
+  }
+  const hide = fleetDeclutter(can);
+  for (const s of can) {
+    const show = !hide.has(s);
+    if (s.under !== !show) { s.under = !show; fleetDim(s); }
     if (show !== s.show || (show && !s.proj)) { s.show = show; buildProj(s); }
   }
   fleetGovern();
@@ -226,6 +285,9 @@ function fleetTick() {   // once a second: attach a few, govern, keep shown/hidd
   const list = [...FLEET.cams.values()].filter((s) => s.camP && !s.inWin && s.state === 'live' && !(Date.now() - (s.resumeT || 0) < 4000)), n = list.length;
   list.forEach((s, j) => setTimeout(() => { if (FLEET.cams.get(s.i) === s) ptzTick(s).catch((err) => console.error(err)); }, (1000 * j) / Math.max(1, n)));
   fleetStat();
+}
+function fleetDim(s) {   // a covered camera's map icon fades too, so the clump reads as one camera
+  try { map.setFeatureState({ source: 'cams', id: s.i }, { dim: !!s.under }); } catch (e) {}
 }
 function fleetDraw() {   // every animation frame (twinui.js loop): new video frames onto the shown ground pictures
   const P = FLEET.perf, t0 = performance.now();
@@ -255,7 +317,7 @@ function fleetStat() {
   el.textContent = !all.length && !wait ? ((AUTO.km ? autoOn() : map.getZoom() >= FLEET.ZOOM) ? '    No live cameras in view.' : '    Zoom in to start the cameras in view.')
     : `    ${all.length} cameras: ${cnt('live')} live, ${cnt('peek')} refreshing, ${cnt('paused')} paused` + (wait ? `, ${wait} starting` : '') +
       ` (limit ${FLEET.live}, ${Math.round(1000 / FLEET.perf.ema)} fps). ${cal} lined up` + (left ? `, ${left} need you (open to calibrate)` : '') + '.' + lining +
-      (fleetAll() ? `, ${shown} on the map` : '');
+      (fleetAll() ? `, ${shown} on the map` : '') + (all.some((s) => s.under) ? `, ${all.filter((s) => s.under).length} hidden under a closer one` : '');
 }
 let fleetT = null;
 mapReady.then(() => {
