@@ -73,6 +73,34 @@ async function srFetch(fetchFn, key) {
   return srLanes(await r.text());
 }
 
+// SmarterRoads issues one token per dataset; cfg = ~/.config/traffic98/smarterroads.json { name: { path, token, base? } }
+async function srGet(fetchFn, cfg, name, timeout = 60e3) {
+  const d = cfg && cfg[name]; if (!d) throw new Error('SmarterRoads ' + name + ': no token');
+  const r = await fetchFn((d.base || 'https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads') + d.path + '?token=' + encodeURIComponent(d.token), { signal: AbortSignal.timeout(timeout) });
+  if (!r.ok) throw new Error('SmarterRoads ' + name + ': HTTP ' + r.status);
+  return r.text();
+}
+// VDOT traffic sensor stations (TMDD XML) -> CHART-style speedObs { id, name, lat, lon, speedTop, zones: [{ direction, speed }] }
+// count-weighted mean of the station's 1-min detector speeds; readings older than maxAge are dropped
+function srSensors(xml, now = Date.now(), maxAge = 15 * 60e3) {
+  const out = [], tag = (s, t) => { const m = new RegExp('<' + t + '>([^<]*)<').exec(s); return m ? m[1].trim() : null; };
+  const DIR = { n: 'north', s: 'south', e: 'east', w: 'west' };
+  for (const st of String(xml).split('<orci:station>').slice(1)) {
+    const lat = +tag(st, 'latitude') / 1e6, lon = +tag(st, 'longitude') / 1e6;
+    if (!lat || !lon) continue;
+    let sw = 0, n = 0;
+    for (const d of st.split('<detector-data-detail>').slice(1)) {
+      const t = Date.parse(tag(d, 'qfree:iso-8601')), v = +tag(d, 'vehicle-speed'), c = +tag(d, 'vehicle-count') || 1;
+      if (!(now - t < maxAge) || !(v > 0 && v < 120)) continue;
+      sw += v * c; n += c;
+    }
+    const speed = n ? Math.round(sw / n) : null, dir = DIR[tag(st, 'link-direction')] || null;
+    out.push({ id: tag(st, 'device-id'), name: (tag(st, 'link-name') || '') + ' ' + (tag(st, 'device-name') || ''), lat, lon, source: 'vdot-sensor',
+      speedTop: speed, zones: speed == null ? [] : [{ direction: dir ? dir + 'bound' : null, speed }] });
+  }
+  return out;
+}
+
 function va511Events(cols, bbox, now = Date.now()) {
   const out = [], seen = new Set(), [s, w, n, e] = bbox, pad = 0.003;
   for (const [layer, kind] of Object.entries(VA511_LAYERS)) {
@@ -119,4 +147,4 @@ async function va511Fetch(fetchFn) {
   return { cols, errors };
 }
 
-if (typeof module !== 'undefined') module.exports = { srLanes, srApply, srFetch, va511Events, va511Fetch, vaTouches, laneInfo, routeDir, VA511_LAYERS };
+if (typeof module !== 'undefined') module.exports = { srGet, srSensors, srLanes, srApply, srFetch, va511Events, va511Fetch, vaTouches, laneInfo, routeDir, VA511_LAYERS };

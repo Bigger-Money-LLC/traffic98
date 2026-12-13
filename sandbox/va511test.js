@@ -33,6 +33,12 @@ const ap = Object.fromEntries(V.srApply(ev, sr).map((e) => [e.id, e]));
 ok(!ap.a.allLanes && ap.a.laneSource === 'smarterroads', 'SmarterRoads overrides sentence (a: shoulder only -> not full)');
 ok(ap.c.vehicleImpact === 'some-lanes-closed' && /2\/3/.test(ap.c.laneNote) && ap.d.allLanes && ap.d.direction === 'northbound', 'partial + full from lane data');
 ok(ap.b.allLanes && ap.b.direction === 'westbound', 'SR west-only beats sentence both-ways');
+{
+  const now = Date.parse('2026-12-13T15:05:00Z'), D = (t, v, c) => `<detector-data-detail><qfree:iso-8601>${t}</qfree:iso-8601><vehicle-count>${c}</vehicle-count><vehicle-speed>${v}</vehicle-speed></detector-data-detail>`;
+  const xml = `<orci:stationList><orci:station><device-id>S1</device-id><latitude>38800000</latitude><longitude>-77100000</longitude><device-name>X</device-name><link-name>I-95N</link-name><link-direction>n</link-direction>${D('2026-12-13T15:04:00Z', 60, 30)}${D('2026-12-13T15:04:00Z', 30, 10)}${D('2026-12-12T15:04:00Z', 5, 99)}</orci:station></orci:stationList>`;
+  const s = V.srSensors(xml, now)[0];
+  ok(s.speedTop === 53 && s.zones[0].direction === 'northbound' && s.lat === 38.8, 'sensor: count-weighted speed, stale reading dropped, n -> northbound');
+}
 (async () => {
   const fs = require('fs'), os = require('os'), kp = require('path').join(os.homedir(), '.config/traffic98/smarterroads.key');
   if (process.env.LIVE && fs.existsSync(kp)) {

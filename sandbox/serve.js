@@ -13,7 +13,17 @@ const CAMS = require('./cams.js');
 const VA = require('./va511.js');
 let VA_C = null;   // VA 511 layers, cached 60 s
 // SmarterRoads key: env SMARTERROADS_KEY or ~/.config/traffic98/smarterroads.key (never in the repo)
-const SR_KEY = process.env.SMARTERROADS_KEY || (() => { try { return require('fs').readFileSync(require('path').join(require('os').homedir(), '.config/traffic98/smarterroads.key'), 'utf8').trim(); } catch { return ''; } })();
+// SmarterRoads per-dataset tokens: ~/.config/traffic98/smarterroads.json (never in the repo)
+const SR_CFG = (() => { try { return JSON.parse(require('fs').readFileSync(require('path').join(require('os').homedir(), '.config/traffic98/smarterroads.json'), 'utf8')); } catch { return null; } })();
+const SR_KEY = process.env.SMARTERROADS_KEY || SR_CFG?.incidents?.token || '';
+let SR_WZ = null, SR_SN = null;  // VDOT WZDx (10 MB, cached 5 min) and sensor speeds (1-min data, cached 60 s)
+async function srCached(slot, ttl, name, parse) {
+  const c = slot === 'wz' ? SR_WZ : SR_SN;
+  if (c && Date.now() - c.t < ttl) return c.data;
+  const data = parse(await VA.srGet(fetch, SR_CFG, name));
+  if (slot === 'wz') SR_WZ = { t: Date.now(), data }; else SR_SN = { t: Date.now(), data };
+  return data;
+}
 
 const PORT = +process.env.PORT || 8098, ROOT = __dirname;
 const CHART = 'https://chartexp1.sha.maryland.gov/CHARTExportClientService/';
@@ -37,12 +47,13 @@ async function feed(name) {
 
 // GET /live?bbox=s,w,n,e  ->  { events, cameras, speeds, errors, fetched }
 // events/speeds: inside the bbox (+300 m); cameras: the 6 nearest within 5 km (there are rarely any inside a small area)
+const nearBox = ([s, w, n, e], pad = 0.003) => (r) => r.lat >= s - pad && r.lat <= n + pad && r.lon >= w - pad && r.lon <= e + pad;
 async function live(bbox) {
   const raw = {}, errors = [];
   await Promise.all(Object.keys(FEEDS).map(async (k) => {
     try { raw[k] = await feed(k); } catch (e) { errors.push(String(e.message || e)); raw[k] = null; }
   }));
-  let va = [];
+  let va = [], vaSpeeds = [];
   if (VA.vaTouches(bbox)) {
     try {
       if (!VA_C || Date.now() - VA_C.t > TTL) {
@@ -51,6 +62,13 @@ async function live(bbox) {
       }
       errors.push(...VA_C.errors); va = VA.srApply(VA.va511Events(VA_C.cols, bbox), VA_C.sr);
     } catch (e) { errors.push('VA 511: ' + (e.message || e)); }
+    // VDOT WZDx: per-occurrence work-zone windows + lane-by-lane status; replaces 511's whole-permit work-zone entries
+    if (SR_CFG?.wzdx) try {
+      const wz = NZ.normalizeWzdx(await srCached('wz', 5 * 60e3, 'wzdx', JSON.parse), NZ.makeProj(bbox), { now: Date.now() }).events;
+      va = va.filter((r) => r.kind !== 'work zone').concat(wz.map((r) => ({ ...r, source: 'vdot-wzdx' })).filter(nearBox(bbox)));
+    } catch (e) { errors.push(String(e.message || e)); }
+    if (SR_CFG?.sensors) try { vaSpeeds = (await srCached('sn', TTL, 'sensors', VA.srSensors)).filter(nearBox(bbox)); }
+    catch (e) { errors.push(String(e.message || e)); }
   }
   const o = NZ.normalizeAll({ wzdx: raw.wzdx, events: raw.events, closures: raw.closures, cameras: raw.cameras, speeds: raw.speeds, dcCameras: null },
     { bbox, now: Date.now() });
@@ -59,8 +77,8 @@ async function live(bbox) {
   const km = (r) => Math.hypot((r.lon - (w + e) / 2) * 111.32 * Math.cos((lat0 * Math.PI) / 180), (r.lat - lat0) * 110.574);
   const cameras = o.cameras.filter((c) => c.streamUrl && km(c) < 5).sort((a, b) => km(a) - km(b)).slice(0, 6)
     .map((c) => ({ ...c, km: +km(c).toFixed(2) }));
-  return { events: va.concat(o.events.filter(near)), speeds: o.speedObs.filter(near), cameras, errors, fetched: new Date().toISOString(),
-    source: (va.length || VA.vaTouches(bbox) ? (SR_KEY ? 'VDOT 511 + SmarterRoads lanes, ' : 'VDOT Virginia 511, ') : '') + 'Maryland DOT SHA - CHART / MDOT WZDx' };
+  return { events: va.concat(o.events.filter(near)), speeds: vaSpeeds.concat(o.speedObs.filter(near)), cameras, errors, fetched: new Date().toISOString(),
+    source: (va.length || VA.vaTouches(bbox) ? (SR_CFG ? 'VDOT 511 + SmarterRoads (lanes, WZDx, sensors), ' : 'VDOT Virginia 511, ') : '') + 'Maryland DOT SHA - CHART / MDOT WZDx' };
 }
 
 const OSM_HOSTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
