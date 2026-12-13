@@ -339,7 +339,10 @@ map.once('style.load', async () => {
   map.addLayer({ id: 'sig', type: 'circle', source: 'sig',
     paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 2, 19, 7], 'circle-color': ['get', 'c'],
       'circle-stroke-color': '#000', 'circle-stroke-width': 1, 'circle-pitch-alignment': 'map' } });
-  map.addLayer({ id: 'cars', type: 'fill-extrusion', source: 'cars',
+  // fill-extrusion opacity can't vary per feature, so cars passing under a bridge (u=1) get their own faded layer
+  map.addLayer({ id: 'carsUnder', type: 'fill-extrusion', source: 'cars', filter: ['==', ['get', 'u'], 1],
+    paint: { 'fill-extrusion-color': ['get', 'c'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.35 } });
+  map.addLayer({ id: 'cars', type: 'fill-extrusion', source: 'cars', filter: ['!=', ['get', 'u'], 1],
     paint: { 'fill-extrusion-color': ['get', 'c'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.95 } });
   map.addLayer({ id: 'bld', type: 'fill-extrusion', source: 'bld',
     paint: { 'fill-extrusion-color': '#d8d0c0', 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.8 } });
@@ -908,10 +911,59 @@ function boxPose(net, c) {
   const dy = 3 * v * v * (p1[1] - p0[1]) + 6 * v * u * (p2[1] - p1[1]) + 3 * u * u * (p3[1] - p2[1]);
   return { x, y, th: Math.atan2(dy, dx), offB: z.offB };
 }
+// stretches of each road that pass UNDER a higher-level road (bridge/overpass, OSM layer): { eid: [[s0, s1], ...] }.
+// Tunnels (level < 0) are under ground the whole way. Built once per net with a 40 m grid over the upper roads.
+const UNDER = new WeakMap();
+function underSpans(net) {
+  let U = UNDER.get(net);
+  if (U) return U;
+  U = {};
+  const G = 40, grid = new Map(), ids = Object.keys(net.edges);
+  for (const id of ids) {
+    const e = net.edges[id], lv = e.level || 0;
+    if (lv <= 0) continue;   // only raised roads can cover another road
+    const hw = Math.max(1, nlOf(net, id)) * 3.3 + 3;
+    for (let i = 1; i < e.pts.length; i++) {
+      const a = e.pts[i - 1], b = e.pts[i];
+      for (let gx = Math.floor(Math.min(a[0], b[0]) / G); gx <= Math.floor(Math.max(a[0], b[0]) / G); gx++)
+        for (let gy = Math.floor(Math.min(a[1], b[1]) / G); gy <= Math.floor(Math.max(a[1], b[1]) / G); gy++) {
+          const k = gx + ',' + gy; if (!grid.has(k)) grid.set(k, []); grid.get(k).push({ a, b, lv, hw, id, n0: e.from, n1: e.to });
+        }
+    }
+  }
+  for (const id of ids) {
+    const e = net.edges[id], lv = e.level || 0;
+    if (lv < 0) { U[id] = [[-1e9, 1e9]]; continue; }
+    const spans = [];
+    for (let i = 1; i < e.pts.length; i++) {
+      const p = e.pts[i - 1], q = e.pts[i], seen = new Set();
+      for (let gx = Math.floor(Math.min(p[0], q[0]) / G); gx <= Math.floor(Math.max(p[0], q[0]) / G); gx++)
+        for (let gy = Math.floor(Math.min(p[1], q[1]) / G); gy <= Math.floor(Math.max(p[1], q[1]) / G); gy++)
+          for (const sg of grid.get(gx + ',' + gy) || []) {
+            // a road joined to the bridge (on-ramp, its own continuation) meets it, it doesn't pass under it
+            if (sg.lv <= lv || sg.id === id || seen.has(sg) || sg.n0 === e.from || sg.n0 === e.to || sg.n1 === e.from || sg.n1 === e.to) continue;
+            seen.add(sg);
+            // segment p->q vs a->b crossing: t along p->q
+            const rx = q[0] - p[0], ry = q[1] - p[1], sx = sg.b[0] - sg.a[0], sy = sg.b[1] - sg.a[1];
+            const den = rx * sy - ry * sx;
+            if (Math.abs(den) < 1e-9) continue;
+            const t = ((sg.a[0] - p[0]) * sy - (sg.a[1] - p[1]) * sx) / den, w = ((sg.a[0] - p[0]) * ry - (sg.a[1] - p[1]) * rx) / den;
+            const et = 0.5 / Math.hypot(rx, ry), ew = 0.5 / Math.hypot(sx, sy);   // 0.5 m slack: crossings right at a vertex
+            if (t < -et || t > 1 + et || w < -ew || w > 1 + ew) continue;
+            const sin = Math.abs(den) / (Math.hypot(rx, ry) * Math.hypot(sx, sy)) || 1;
+            const s = e.cum[i - 1] + t * Math.hypot(rx, ry), half = Math.min(60, sg.hw / Math.max(0.25, sin)) + 2.5;
+            spans.push([s - half, s + half]);
+          }
+    }
+    if (spans.length) U[id] = spans;
+  }
+  UNDER.set(net, U);
+  return U;
+}
 function drawCars() {
   if (carsBusy && performance.now() - carsSent < 3000) return;
   carsBusy = true; carsSent = performance.now();
-  const net = S.net, feats = [];
+  const net = S.net, feats = [], U = underSpans(net);
   for (const c of S.cars) {
     const eid = c.route[c.ri], e = net.edges[eid];
     const mid = Math.max(0, c.s - c.len / 2);
@@ -930,7 +982,8 @@ function drawCars() {
     const cx = p.x + uy * off, cy = p.y - ux * off, hl = c.len / 2, hw = 0.95;
     const ring = [[hl, hw], [-hl, hw], [-hl, -hw], [hl, -hw], [hl, hw]].map(([a, b]) =>
       osmLonLat(A.proj, cx + ux * a - uy * b, cy + uy * a + ux * b));
-    feats.push({ type: 'Feature', properties: { c: carColor(c), h: 1.5, id: c.id }, geometry: { type: 'Polygon', coordinates: [ring] } });
+    const sp = U[eid], u = sp && sp.some(([a, b]) => mid >= a && mid <= b) ? 1 : 0;   // under a bridge: drawn faded
+    feats.push({ type: 'Feature', properties: { c: carColor(c), h: 1.5, id: c.id, u }, geometry: { type: 'Polygon', coordinates: [ring] } });
   }
   map.getSource('cars').setData(FC(feats));
   // signal heads: one dot per approach, at the stop line
