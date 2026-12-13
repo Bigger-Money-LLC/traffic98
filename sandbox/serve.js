@@ -162,6 +162,18 @@ if (u.pathname === '/lastarea') {
   res.writeHead(404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   return res.end('{"error":"no saved area yet"}');
 }
+// POST /calref?cam=&t=&slot=day|night - a calibrated view's reference picture (JPEG) for the re-aim bank
+if (u.pathname === '/calref' && req.method === 'POST') {
+  const chunks = []; let n = 0;
+  for await (const c of req) { n += c.length; if (n > 2e6) { res.writeHead(413); return res.end('too big'); } chunks.push(c); }
+  const b = Buffer.concat(chunks), q = u.searchParams, slot = q.get('slot') === 'night' ? 'night' : 'day';
+  if (b[0] !== 0xff || b[1] !== 0xd8) { res.writeHead(400); return res.end('not a jpeg'); }
+  const safe = String(q.get('cam') || '').replace(/[^A-Za-z0-9]+/g, '_').slice(0, 80) || 'cam';
+  const name = `${safe}__${Number(q.get('t')) || 0}_${slot}.jpg`, D = path.join(ROOT, 'data', 'calref');
+  fs.mkdirSync(D, { recursive: true }); fs.writeFileSync(path.join(D, name), b);
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  return res.end(JSON.stringify({ ok: 1, u: 'data/calref/' + name }));
+}
 // POST /sharedcal - File > Share my camera calibrations: writes data/shared-calib.json (published with the site)
 if (u.pathname === '/sharedcal' && req.method === 'POST') {
   const chunks = []; let n = 0;
@@ -176,19 +188,25 @@ if (u.pathname === '/sharedcal' && req.method === 'POST') {
   const keys = Object.keys(cams).sort(), sorted = {}; for (const k of keys) sorted[k] = cams[k];   // stable order = small git diffs
   fs.writeFileSync(tmp, JSON.stringify({ t: Math.max(o.t || 0, ...keys.map((k) => st(cams[k]))), cams: sorted }, null, 0).replace(/,"(?=[^"]+":\{"cam")/g, ',\n"'));
   fs.renameSync(tmp, F);
+  try {   // reference pictures no calibration points at any more (re-calibrated views) are dropped
+    const D = path.join(ROOT, 'data', 'calref'), used = new Set();
+    for (const c of Object.values(cams)) for (const v of c.views || []) for (const r of Object.values((v && v.refs) || {})) if (r && r.u) used.add(path.basename(r.u));
+    for (const f of fs.existsSync(D) ? fs.readdirSync(D) : []) if (!used.has(f) && Date.now() - fs.statSync(path.join(D, f)).mtimeMs > 600e3) fs.unlinkSync(path.join(D, f));
+  } catch (e) { console.warn('calref prune', e.message); }
   res.writeHead(200, { 'Content-Type': 'application/json' });
   return res.end(JSON.stringify({ ok: 1, n: keys.length }));
 }
 // POST /sharedcal/publish - File > Publish camera calibrations to phone: commit data/shared-calib.json and push
-// (origin pushes to both repos). Only that file is committed.
+// (origin pushes to both repos). Only that file and data/calref/ (re-aim reference pictures) are committed.
 if (u.pathname === '/sharedcal/publish' && req.method === 'POST') {
   const git = (...a) => new Promise((ok) => require('child_process').execFile('git', a, { cwd: ROOT, windowsHide: true, timeout: 120e3 },
     (err, so, se) => ok({ err, out: String(so || '') + String(se || '') })));
   const send = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
-  await git('add', 'data/shared-calib.json');
-  const d = await git('diff', '--cached', '--quiet', '--', 'data/shared-calib.json');
+  fs.mkdirSync(path.join(ROOT, 'data', 'calref'), { recursive: true });
+  await git('add', '-A', 'data/shared-calib.json', 'data/calref');
+  const d = await git('diff', '--cached', '--quiet', '--', 'data/shared-calib.json', 'data/calref');
   if (!d.err) return send({ ok: 1, same: 1 });
-  const c = await git('commit', '-m', 'Camera calibrations from PC (shared-calib.json)', '--', 'data/shared-calib.json');
+  const c = await git('commit', '-m', 'Camera calibrations from PC (shared-calib.json + reference pictures)', '--', 'data/shared-calib.json', 'data/calref');
   if (c.err) return send({ ok: 0, error: c.out.trim().slice(-400) });
   const h = (await git('rev-parse', '--short', 'HEAD')).out.trim();
   const p = await git('push');

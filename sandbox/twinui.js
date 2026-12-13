@@ -310,7 +310,7 @@ function setCamModel(p, W, H, save = true, s = tw) {
     const cur = { cam: LL(p), auto: s.autoP ? LL(s.autoP) : null, pins: s.pins.map((q) => ({ img: q.img, ll: osmLonLat(A.proj, q.gnd[0], q.gnd[1]) })), W, H };
     // this view's entry gets the new calibration; its picture fingerprint is retaken (the old one may be from before a move)
     if (s.vi < 0 || !s.views[s.vi]) { s.views.push({}); s.vi = s.views.length - 1; }
-    Object.assign(s.views[s.vi], cur, { thumb: null, base: 0, t: Date.now() });
+    Object.assign(s.views[s.vi], cur, { thumb: null, base: 0, refs: null, t: Date.now() });
     s.ptz.ref = null;
     saveViews(s);
   }
@@ -322,7 +322,7 @@ function saveViews(s = tw) {
   if (s.vi < 0 || !s.views[s.vi]) { s.views.push({}); s.vi = s.views.length - 1; }   // trim on an uncalibrated cam still has to survive the reload
   const v = s.views[s.vi];   // top level = the view in use now (what older saves had), plus every known view
   localStorage.setItem('twin:' + s.cam.name, JSON.stringify({ cam: v.cam, auto: v.auto, pins: v.pins, W: v.W, H: v.H, vi: s.vi, manual: !!v.manual, swings: s.swings || null, trim: s.trim || null,
-    views: s.views.slice(-8).map((q) => ({ cam: q.cam, auto: q.auto, pins: q.pins, W: q.W, H: q.H, thumb: q.thumb, base: q.base, t: q.t, manual: !!q.manual })),
+    views: s.views.slice(-8).map((q) => ({ cam: q.cam, auto: q.auto, pins: q.pins, W: q.W, H: q.H, thumb: q.thumb, base: q.base, t: q.t, manual: !!q.manual, refs: q.refs || null })),
     at: [s.cam.lon, s.cam.lat], ok: !!s.ok, savedT: Date.now() }));
   if (s === tw && typeof camMarks === 'function') camMarks();   // recolour this camera's map icon
   if (typeof sharedCalSync === 'function') sharedCalSync();   // PC: keep data/shared-calib.json current (sharedcal.js)
@@ -1123,9 +1123,33 @@ async function groundLoad(p) {
   if (!res.ok) throw new Error(res.error);
   return res.G;
 }
+// Reference bank (calbench/ENGINE.md L0): each calibrated view keeps the full analysis-size picture it was calibrated
+// on - one for day, one for night - so a moved PTZ camera can later be re-aimed by matching against it (pure
+// rotation + zoom). Pictures go to data/calref/ via the PC server (published with shared-calib.json); the view keeps
+// only their paths. Phone/static copies read them, never write.
+function sunAlt(lon, lat, ms = Date.now()) {   // sun elevation in degrees (NOAA short form, ~0.5 deg)
+  const D = Math.PI / 180, d = ms / 864e5 - 10957.5, g = (357.529 + 0.98560028 * d) * D, q = 280.459 + 0.98564736 * d;
+  const L = (q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * D, e = (23.439 - 3.6e-7 * d) * D;
+  const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e) * Math.sin(L));
+  const H = ((280.46061837 + 360.98564736629 * d + lon) * D) - ra;
+  return Math.asin(Math.sin(lat * D) * Math.sin(dec) + Math.cos(lat * D) * Math.cos(dec) * Math.cos(H)) / D;
+}
+function bankRef(s, v, onlyMissing = false) {
+  const cv = s.ptzCv; if (!v || !cv || !cv.width || !s.cam || window.T98_STATIC || location.protocol === 'file:') return;
+  if (onlyMissing && (v.refAsk || 0) > Date.now() - 600e3) return;   // at most one try per view per 10 min
+  const slot = sunAlt(s.cam.lon, s.cam.lat) < -4 ? 'night' : 'day', t = v.t || 0, key = s.cam.name;   // lit highways are bright at night: go by the sun
+  if (onlyMissing) { v.refAsk = Date.now(); if (v.refs && v.refs[slot]) return; }
+  cv.toBlob((b) => {
+    if (!b) return;
+    fetch('/calref?' + new URLSearchParams({ cam: key, t, slot }), { method: 'POST', body: b }).then((r) => r.json()).then((o) => {
+      if (!o.ok || v.t !== t) return;   // re-calibrated meanwhile: this picture no longer pairs with it
+      v.refs = { ...(v.refs || {}), [slot]: { u: o.u, at: Date.now(), manual: !!v.manual } }; saveViews(s);
+    }).catch((e) => console.warn('calref', e));
+  }, 'image/jpeg', 0.85);
+}
 function pinView(th, s = tw) {   // the view just calibrated from this exact picture: fingerprint it with that picture
   const v = s.views[s.vi]; if (!v) return;
-  v.thumb = thumbPack(th); v.base = 1; s.ptz.ref = th; s.ptz.base = 1; s.ptz.first = null; saveViews(s);
+  v.thumb = thumbPack(th); v.base = 1; s.ptz.ref = th; s.ptz.base = 1; s.ptz.first = null; bankRef(s, v); saveViews(s);
 }
 function holdView(on, s = tw) {   // the camera is moving: no ground picture, no hand-offs until it's re-aimed
   if (on && !s.ptz.held) {
@@ -1148,12 +1172,14 @@ async function ptzTick(s = tw) {
     P.first = null;
     if (b.best > b.same + 0.08 && (b.dx || b.dy)) return;   // it moved while we were looking: try again
     P.ref = th; P.base = Math.max(0.15, b.same); P.touchT = Date.now() - PZ.TOUCH + 5000;   // touch-up ~5 s after settling
-    const v = s.views[s.vi]; if (v) { v.thumb = thumbPack(th); v.base = P.base; saveViews(s); }
+    const v = s.views[s.vi]; if (v) { v.thumb = thumbPack(th); v.base = P.base; bankRef(s, v); saveViews(s); }
     return;
   }
   const m = moveCheck(P.ref, th, P.base);
   if (!P.held && !m.moved) {
     P.moving = 0;
+    const vh = s.views[s.vi];   // a hand-set view seen live at its own aim: bank its day/night picture if it has none yet
+    if (vh && vh.manual && vh.thumb && !m.moved) bankRef(s, vh, true);
     if (Date.now() - P.touchT > PZ.TOUCH) { P.touchT = Date.now(); P.busy = true; try { await touchUp(s, fr); } finally { P.busy = false; } }
     return;
   }
