@@ -46,12 +46,16 @@ if (window.T98_STATIC) (() => {
     })().finally(() => { pend = null; }));
   }
 
-  const SRK = 't98:sr', h = /[#&]sr=([^&]+)/.exec(location.hash);
-  if (h) {
-    try { if (h[1] === 'clear') localStorage.removeItem(SRK); else localStorage.setItem(SRK, JSON.stringify(JSON.parse(atob(h[1].replace(/-/g, '+').replace(/_/g, '/'))))); }
-    catch (e) { alert('SmarterRoads setup link is damaged: ' + e.message); }
+  const SRK = 't98:sr';
+  const srSetup = () => {   // also on hashchange: tapping the link while the page is already open doesn't reload it
+    const h = /[#&]sr=([^&]+)/.exec(location.hash); if (!h) return;
+    try {
+      if (h[1] === 'clear') { localStorage.removeItem(SRK); alert('SmarterRoads keys removed from this device'); }
+      else { localStorage.setItem(SRK, JSON.stringify(JSON.parse(atob(h[1].replace(/-/g, '+').replace(/_/g, '/'))))); alert('SmarterRoads set up on this device: live lane closures, work zones and sensor speeds'); }
+    } catch (e) { alert('SmarterRoads setup link is damaged: ' + e.message); }
     history.replaceState(null, '', location.pathname + location.search);   // don't leave tokens in the address bar / history
-  }
+  };
+  srSetup(); window.addEventListener('hashchange', srSetup);
   const srTok = () => { try { return JSON.parse(localStorage.getItem(SRK)); } catch { return null; } };
   const vaCache = {};
   const realFetch = window.fetch.bind(window);
