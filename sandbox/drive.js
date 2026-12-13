@@ -80,6 +80,8 @@ if (typeof window !== 'undefined') {
       parts.push(hz ? `<span style="color:#a00000"><b>Slow ahead</b> ${fmtD(hz.d)}${hz.name ? ' on ' + esc(hz.name) : ''} (sim: ${hz.n} cars backed up)</span>`
         : (S && A ? 'Sim: no backups ahead' : 'Loading roads ahead...'));
       if (!DRIVE.camAuto) parts.push('Auto camera off');
+      else if (DRIVE.routeCam) parts.push(`Route cam #${DRIVE.routeCam.n} ${fmtD(DRIVE.routeCam.d)} ahead on route`);
+      else if (DRIVE.routeCam === null) parts.push('No more cameras on your route');
       else if (DRIVE.camI >= 0 && CAMS && CAMS[DRIVE.camI]) parts.push(`Cam ${fmtD(geoDist(f.lon, f.lat, CAMS[DRIVE.camI][0], CAMS[DRIVE.camI][1]))} ahead`);
       else if (CAMS) parts.push('No camera ahead');
     }
@@ -143,6 +145,15 @@ if (typeof window !== 'undefined') {
     const f = DRIVE.fix;
     if (!f || !CAMS || !DRIVE.camAuto || !$d('vCams').checked) return;
     if (typeof tw !== 'undefined' && (tw.help || tw.move || tw.adj || tw.calib)) return;   // the user is working on the camera: leave it
+    // a planned route (route.js): the next camera ON the route ahead of you, however far - it opens view-only
+    const rn = window.routeNextCam ? routeNextCam(f) : undefined;   // undefined = no route / you're off it
+    if (rn !== undefined) {
+      DRIVE.routeCam = rn;
+      if (!rn) { if (DRIVE.camI >= 0) { DRIVE.camI = -1; closeCam(); } return; }
+      if (rn.i !== DRIVE.camI) { DRIVE.camI = rn.i; DRIVE.camT = Date.now(); openCamAt(rn.i, true); }
+      return;
+    }
+    DRIVE.routeCam = undefined;
     const inArea = (i) => !A || !A.base || typeof camInArea !== 'function' || camInArea({ lon: CAMS[i][0], lat: CAMS[i][1] });
     const cur = Date.now() - DRIVE.camT < DRIVE.CAM_HOLD && DRIVE.camI >= 0 ? DRIVE.camI : -1;
     const keep = cur >= 0 ? pickCam(CAMS, f, cur, { ...DRIVE, SWITCH: 0 }, inArea) : -1;   // hold time: keep it unless it dropped out

@@ -191,6 +191,25 @@
   </div>
 </div>
 
+<div class="window float" id="route" hidden style="left: 360px; top: 60px; width: 350px">
+  <div class="title-bar">
+    <div class="title-bar-text">Plan a route</div>
+    <div class="title-bar-controls"><button aria-label="Close" id="rX"></button></div>
+  </div>
+  <div class="window-body" style="margin: 2px 3px 3px">
+    <div class="row"><label for="rFrom" style="width: 34px">From</label><input id="rFrom" type="text" placeholder="My location (leave empty)" autocomplete="off" style="flex: 1"></div>
+    <div class="row"><label for="rTo" style="width: 34px">To</label><input id="rTo" type="text" placeholder="Address or place" autocomplete="off" style="flex: 1"></div>
+    <div class="btns"><button id="rGo">Go</button><button id="rClr">Clear</button></div>
+    <p class="note" id="rStat"></p>
+    <div class="sunken-panel" style="height: 170px; overflow: auto; background: #fff">
+      <table id="rList" class="interactive" style="width: 100%"></table>
+    </div>
+    <p class="note" id="rNow"></p>
+    <div class="btns"><button id="rPrev" disabled>&#9664; Prev</button><button id="rNext" disabled>Next &#9654;</button><button id="rPlay" disabled>Play all</button></div>
+    <p class="note">Route from OpenStreetMap (OSRM), cameras within 80 m of it. In Drive mode the camera window shows the next camera on your route.</p>
+  </div>
+</div>
+
 <div class="window float" id="live" hidden style="left: 360px; top: 330px; width: 330px">
   <div class="title-bar">
     <div class="title-bar-text">Live Data</div>
@@ -246,6 +265,7 @@
 <script src="osm.js"></script>
 <script src="tod.js"></script>
 <script src="drive.js" defer></script>
+<script src="route.js" defer></script>
 <script src="twin.js"></script>
 <script src="autocal.js"></script>
 <script src="linecal.js"></script>
@@ -636,7 +656,9 @@ function camMarks() {
   camStat();
   return true;
 }
-async function openCamAt(i) {
+// peek = just show the feed (route list, drive mode): no map jump, and no loading this camera's roads if it is
+// outside the simulated area (stepping through 50 route cameras must not load 50 areas)
+async function openCamAt(i, peek = false) {
   if (typeof tw !== 'undefined' && tw.help && tw.help.mode) return;   // marking a camera's spot: the click is for that
   $('cam').hidden = false; if (window.camWin) camWin.restore(); fitOnScreen($('cam')); $('camT').textContent = 'Camera'; $('camS').textContent = 'Looking up camera...';
   try {
@@ -644,8 +666,8 @@ async function openCamAt(i) {
     if (r.status === 409) { await loadAllCams(); $('camS').textContent = 'The camera list was just refreshed - click the camera again.'; return; }
     if (!r.ok) throw new Error(await r.text());
     const c = await r.json();
-    showCam({ name: c.n || c.src + ' camera', streamUrl: c.v, img: c.im, lon: c.lo, lat: c.la, credit: `Source: ${c.src}.` });
-    if (map.getZoom() < 15 && !(window.DRIVE && DRIVE.on)) map.jumpTo({ zoom: 15 });
+    showCam({ name: c.n || c.src + ' camera', streamUrl: c.v, img: c.im, lon: c.lo, lat: c.la, credit: `Source: ${c.src}.`, peek });
+    if (map.getZoom() < 15 && !peek && !(window.DRIVE && DRIVE.on)) map.jumpTo({ zoom: 15 });
   } catch (e) { $('camS').textContent = 'Could not load this camera: ' + e.message; }
 }
 function closeCam() { if (window.twinCloseCam) twinCloseCam(); if (hls) { hls.destroy(); hls = null; } clearInterval(camTimer); $('camI').removeAttribute('src');
@@ -1272,6 +1294,7 @@ const tog = (id) => { $(id).checked = !$(id).checked; if ($(id).onchange) $(id).
 const MENUS = {
   file: () => [
     ['Find an address...', () => $('q').focus(), 'Ctrl+F'],
+    ['Plan a route (cameras on the way)...', () => window.routeOpen && routeOpen(), '', !window.routeOpen],
     ['Simulate this view', () => $('here').click()],
     ['Drive mode: follow my GPS', () => window.driveToggle && driveToggle(), '', !window.driveToggle, !!(window.DRIVE && DRIVE.on)],
     ['Back to Rosslyn (Arlington)', async () => { await mapReady; loadArea(T98_SAMPLE); const [s, w, n, e] = T98_SAMPLE.bbox; map.fitBounds([[w, s], [e, n]], { duration: 1200 }); }],

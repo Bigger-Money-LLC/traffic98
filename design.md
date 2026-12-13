@@ -573,6 +573,13 @@ Justin: operator spots a jam, changes the road, sees if it's fixed. Built on the
   (>=6 cars under 1/3 the limit on your-direction roads, ~40 s memory), camera distance. Panning pauses follow
   20 s (Recenter). Screen wake lock. Passenger / glance use. Gate `node drivetest.js`.
   Known limit: each auto-load restarts the sim (roads pre-filled), about every 30-60 s at speed.
+- **Plan a route** (route.js, File > Plan a route): From (empty = GPS / drive fix / map centre) + To, geocoded like
+  the search box, routed by the public OSRM server (OpenStreetMap, free-flow time). Every camera within 80 m of
+  the route line, in driving order (grid index; 40k cams in ~10 ms), numbered on the map + listed with mile and
+  name; Prev / Next / Play all (12 s each). Cameras open "peek" (view only: no map jump, no area load outside the
+  sim). Drive mode with a route: the camera window shows the NEXT camera on the route ahead, any distance
+  (position tracked along the route, forward-only for loops); off route (>150 m) it falls back to nearest ahead.
+  Gate `node routetest.js` (LIVE=1 adds a real Rosslyn -> Union Station route).
 ## 12. Later (scale-up, not now)
 - Network: OSM via Overpass → lane-level graph (lanes, turn:lanes, signals, speed, oneway, RTOR bans).
 - Demand: global pipeline 11g (population grid + places → gravity/radiation → assignment); local OD/counts
