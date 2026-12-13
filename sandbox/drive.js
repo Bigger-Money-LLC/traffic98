@@ -205,6 +205,7 @@ if (typeof window !== 'undefined') {
         Your location stays on this phone: it is only used to move the map (nothing is sent or saved).`);
       localStorage.setItem('t98:driveOk', '1');
     }
+    document.body.classList.add('driving');   // phone CSS: camera sheet = just a big video
     DRIVE.on = true; DRIVE.fix = null; DRIVE.anchor = null; DRIVE.hold = 0; DRIVE.camI = -1; DRIVE.slow = {}; DRIVE.hazard = null;
     if (!AUTO.km) { DRIVE.autoKm0 = 0; AUTO.km = 3; }   // drive mode needs auto-load (not saved: back to Off on Stop)
     if (!$d('vCams').checked) { $d('vCams').checked = true; $d('vCams').onchange(); }
@@ -215,6 +216,7 @@ if (typeof window !== 'undefined') {
     try { DRIVE.lock = navigator.wakeLock ? await navigator.wakeLock.request('screen') : null; } catch (e) { DRIVE.lock = null; }
   }
   function driveStop() {
+    document.body.classList.remove('driving');
     DRIVE.on = false;
     if (DRIVE.watch !== null) navigator.geolocation.clearWatch(DRIVE.watch);
     DRIVE.watch = null; clearInterval(DRIVE.iv);

@@ -85,6 +85,11 @@
   @media (max-width: 760px) and (pointer: coarse) {
     #cam.window.float { max-height: 46dvh; }
     #cam #camV, #cam #camI { width: auto !important; max-width: 100%; height: 20dvh; margin: 0 auto; }
+    /* drive mode: no tuning on the road - the sheet is only the video, full width (menus/sliders/notes hidden) */
+    body.driving #cam.window.float { max-height: 50dvh; }
+    body.driving #cam #camBody > :not(#camV):not(#camI) { display: none !important; }
+    body.driving #cam #camV, body.driving #cam #camI { width: 100% !important; height: auto; max-height: calc(50dvh - 40px); object-fit: contain; }
+    body.driving #cam .window-body { margin: 0 !important; }
   }
 </style>
 </head>
