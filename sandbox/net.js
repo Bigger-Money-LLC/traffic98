@@ -626,6 +626,8 @@ function stepNet(S) {
   for (const c of S.cars) if (c.claim) index(c);
   for (const c of S.cars) {
     // c.ext = a real car tracked on a camera (twin.js): position/speed come from the video, not from a driver model
+    // c.blk = a closed lane (livesensors.js): a parked object, claims nothing
+    if (c.blk) { c.acc = 0; c.v = 0; roots.push([c, 'none', null]); continue; }
     if (c.ext) {   // it still announces where it's going, so simulated cars yield to it at the junction ahead
       const J = junctionAhead(S, c);
       if (J) { const was = c.claim?.node; c.claim = { node: J.node, inEdge: J.inEdge, outEdge: J.outEdge, inLane: J.inLane, outLane: J.outLane, t: S.t, go: true, inside: was === J.node && c.claim.inside, dist: J.dist }; if (was !== J.node) index(c); }
@@ -835,7 +837,7 @@ function laneChanges(S) {
       const need = (vb, va, g) => (vb > va ? (vb * vb - va * va) / (2 * Math.max(g - 1, 0.05)) : 0);
       if (LD && (LD.gap < 1 || need(c.v, LD.L.v, LD.gap) > bsafe)) continue;
       if (FD) {
-        if (FD.F.ext || FD.gap < 1 + FD.F.v * LC_GAP_T || need(FD.F.v, c.v, FD.gap) > bsafe) continue;
+        if ((FD.F.ext && !FD.F.blk) || FD.gap < 1 + FD.F.v * LC_GAP_T || need(FD.F.v, c.v, FD.gap) > bsafe) continue;
         const fd = nDrv(S, FD.F);
         if (nIdm(FD.F.v, FD.F.v - c.v, FD.gap, fd.v0, fd.T, fd.s0, fd.a, fd.b) < -bsafe) continue;
       }

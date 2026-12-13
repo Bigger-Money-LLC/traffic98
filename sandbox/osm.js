@@ -118,7 +118,7 @@ function osmToBase(osm, bbox, opt = {}) {
     const t = r.way.tags, cls = t.highway, ow = t.oneway, rd = revD.get(k), isR = rd !== undefined;
     const fwd = isR ? rd > 0 : ow !== '-1', back = isR ? rd < 0 : !(ow === 'yes' || ow === 'true' || ow === '1' || ow === '-1' || t.junction === 'roundabout' || cls === 'motorway');
     const level = t.layer ? parseInt(t.layer, 10) || 0 : t.bridge && t.bridge !== 'no' ? 1 : t.tunnel && t.tunnel !== 'no' ? -1 : 0;
-    const props = { rank: OSM_CLASS[cls][0], vmax: osmSpeed(t.maxspeed, cls), name: t.name || t.ref || cls, cls, level, rev: isR ? 1 : undefined,
+    const props = { rank: OSM_CLASS[cls][0], vmax: osmSpeed(t.maxspeed, cls), name: t.name || t.ref || cls, ref: t.ref || undefined, cls, level, rev: isR ? 1 : undefined,
       lanes: +t.lanes || null, way: r.way.id, ring: t.junction === 'roundabout' || t.junction === 'circular' || undefined };
     // lanes per direction: lanes:forward/backward if tagged, else lanes (a two-way road's total split in half, an odd
     // middle lane = center turn lane), else a class default (estimated, flagged nlEst)

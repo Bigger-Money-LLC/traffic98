@@ -187,7 +187,7 @@ function liveRatio(o) {   // camera / sim density, null until both sides have se
 }
 function liveControl() {
   const rs = [];
-  for (const o of LIVE.obs.values()) { const r = liveRatio(o); if (r !== null) rs.push({ o, lr: Math.log(r), w: o.len * Math.min(1, o.nB / 3) }); }
+  for (const o of LIVE.obs.values()) { const r = liveRatio(o); if (r !== null) rs.push({ o, lr: Math.log(r), w: o.len * Math.min(1, o.nB / 3) * (o.wK || 1) }); }
   if (!rs.length) return;
   const W = rs.reduce((a, b) => a + b.w, 0), mean = rs.reduce((a, b) => a + b.w * b.lr, 0) / W;
   if (Math.abs(mean) > 0.05) LIVE.G = Math.min(LIVE_LIM.G[1], Math.max(LIVE_LIM.G[0], LIVE.G * Math.exp(LIVE.GAIN_G * mean)));
@@ -243,9 +243,11 @@ function liveShow() {
   if (!el) return;
   if (!LIVE.on) { el.textContent = ''; return; }
   const pct = Math.round(LIVE.G * 100);
-  el.textContent = !LIVE.obs.size ? '    Live traffic: waiting for a lined-up camera in the simulated area.'
-    : `    Live traffic: ${LIVE.obs.size} road stretches watched by camera, ${n ? `${ok} of ${n} matched within 25%` : 'settling'}. ` +
-      `Area traffic ${pct}% of the model's guess` + (LIVE.busy ? ' (sampling a camera...)' : '.') + sigStatus();
+  const nSen = [...LIVE.obs.keys()].filter((k) => k.startsWith('vds:')).length, nCam = LIVE.obs.size - nSen;
+  const fz = typeof fuseStatus === 'function' ? fuseStatus() : '';
+  el.textContent = !LIVE.obs.size ? '    Live traffic: waiting for a lined-up camera or road sensor in the simulated area.' + fz
+    : `    Live traffic: ${nCam} road stretches watched by camera, ${nSen} by road sensor, ${n ? `${ok} of ${n} matched within 25%` : 'settling'}. ` +
+      `Area traffic ${pct}% of the model's guess` + (LIVE.busy ? ' (sampling a camera...)' : '.') + fz + sigStatus();
 }
 mapReady.then(() => {
   const add = () => {

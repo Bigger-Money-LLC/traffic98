@@ -21,10 +21,12 @@ function laneInfo(msg) {
   const s = String(msg || ''), closed = new Set();
   for (const m of s.matchAll(/all (north|south|east|west)(?:bound)? lanes are closed/gi)) closed.add(m[1].toLowerCase());
   if (/all lanes are closed|road is closed|closed in both directions/i.test(s)) { closed.add('*'); }
-  const alternating = /alternating/i.test(s);
+  const alternating = /alternating/i.test(s), lanes = {}, NUM = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+  for (const m of s.matchAll(/\b(\d|one|two|three|four|five) (north|south|east|west)(?:bound)? lanes? (?:is|are) closed/gi))
+    lanes[m[2].toLowerCase()] = +m[1] || NUM[m[1].toLowerCase()];
   const note = (s.match(/(all (?:north|south|east|west)(?:bound)? lanes are [a-z ]+|\d+ (?:north|south|east|west)(?:bound)? lanes? (?:is|are) closed|lane closures exist|the (?:north|south|east|west)(?:bound)? [a-z ]*?(?:shoulder|ramp)[a-z ]*?(?:closed|narrows)|shoulder is closed)/gi) || [])
     .map((x) => x.toLowerCase()).join('; ');
-  return { closed, alternating, note };
+  return { closed, alternating, note, lanes };
 }
 
 // SmarterRoads (VDOT's keyed data portal) incident TMDD XML -> { id: { lat, lon, dirs: { north: { cnt, closed, full, types } } } }
@@ -62,6 +64,7 @@ function srApply(events, sr) {
     const full = dirs.filter(([, d]) => d.full).map(([k]) => k);
     const part = dirs.filter(([, d]) => !d.full && (d.closed || d.types.length));
     return { ...e, laneSource: 'smarterroads', allLanes: full.length > 0,
+      closedLanes: Object.fromEntries(part.filter(([, d]) => d.closed > 0).map(([k, d]) => [k, d.closed])),   // partial closures, travel lanes only
       direction: full.length === 1 ? full[0] + 'bound' : full.length ? null : e.direction,
       vehicleImpact: full.length ? 'all-lanes-closed' : part.length ? 'some-lanes-closed' : e.vehicleImpact,
       laneNote: dirs.map(([k, d]) => `${k}: ${d.full ? 'all lanes closed' : d.closed ? d.closed + '/' + (d.cnt || '?') + ' lanes closed' : d.types.join(', ') + ' closed'}`).join('; ') };
@@ -88,15 +91,37 @@ function srSensors(xml, now = Date.now(), maxAge = 15 * 60e3) {
   for (const st of String(xml).split('<orci:station>').slice(1)) {
     const lat = +tag(st, 'latitude') / 1e6, lon = +tag(st, 'longitude') / 1e6;
     if (!lat || !lon) continue;
-    let sw = 0, n = 0;
+    // detectors flagged SENSOR_FAILURE in the inventory are skipped (their zeros are not an empty road)
+    const bad = new Set();
+    for (const d of st.split('<detector>').slice(1)) if (/<orci:zone-status>SENSOR_FAILURE</.test(d)) bad.add(tag(d, 'device-id'));
+    let sw = 0, n = 0, q = 0, occ = 0, kl = 0, lanes = 0, tMax = 0;
+    const rows = [];
     for (const d of st.split('<detector-data-detail>').slice(1)) {
-      const t = Date.parse(tag(d, 'qfree:iso-8601')), v = +tag(d, 'vehicle-speed'), c = +tag(d, 'vehicle-count') || 1;
-      if (!(now - t < maxAge) || !(v > 0 && v < 120)) continue;
-      sw += v * c; n += c;
+      if (bad.has(tag(d, 'detector-id'))) continue;
+      const t = Date.parse(tag(d, 'qfree:iso-8601')), v = +tag(d, 'vehicle-speed'), cnt = +tag(d, 'vehicle-count');
+      const per = +tag(d, 'orci:sample-period') || 60, oc = +tag(d, 'vehicle-occupancy');
+      if (!(now - t < maxAge) || !(cnt >= 0) || !(oc >= 0 && oc <= 100)) continue;
+      rows.push({ t, v, cnt, per, oc });
+    }
+    // a lane stuck at high occupancy with no cars and no speed while the station's other lanes move is a stuck
+    // detector (seen live: I-395N lane 5 at 100% / 0 / 0 next to lanes at 52-70 mph), not a jam in one lane
+    const moving = rows.filter((r) => r.v >= 25).length;
+    for (const { t, v, cnt, per, oc } of rows) {
+      if (cnt === 0 && v === 0 && oc >= 40 && moving >= Math.max(1, rows.length / 2)) continue;
+      // one detector = one lane. Density per lane (veh/m): flow / speed while moving (exact identity), occupancy /
+      // effective vehicle length when crawling (speed readings get poor there) OR when the count is impossible for one
+      // lane (> 2600 veh/h: some stations label 5-min counts as 60 s; occupancy does not depend on the period).
+      // 6.7 m = 5 m car + ~1.7 m loop/zone. UNVERIFIED for VDOT's radar zones.
+      const qs = cnt / per, vms = v * 0.44704, sane = qs * 3600 <= 2600;
+      kl += v >= 20 && v < 120 && sane ? qs / vms : oc / 100 / 6.7;
+      q += sane ? qs * 3600 : (oc / 100 / 6.7) * vms * 3600; occ += oc; lanes++; tMax = Math.max(tMax, t);
+      if (v > 0 && v < 120) { sw += v * (cnt || 1); n += cnt || 1; }
     }
     const speed = n ? Math.round(sw / n) : null, dir = DIR[tag(st, 'link-direction')] || null;
     out.push({ id: tag(st, 'device-id'), name: (tag(st, 'link-name') || '') + ' ' + (tag(st, 'device-name') || ''), lat, lon, source: 'vdot-sensor',
-      speedTop: speed, zones: speed == null ? [] : [{ direction: dir ? dir + 'bound' : null, speed }] });
+      speedTop: speed, zones: speed == null ? [] : [{ direction: dir ? dir + 'bound' : null, speed }],
+      // for the sim (livefeed.js): mph speed is speedTop; flow veh/h over the reporting lanes; mean occupancy %; per-lane density veh/m
+      dir, lanes, flow: lanes ? Math.round(q) : null, occ: lanes ? +(occ / lanes).toFixed(1) : null, kLane: lanes ? kl / lanes : null, t: tMax || null });
   }
   return out;
 }
@@ -126,7 +151,7 @@ function va511Events(cols, bbox, now = Date.now()) {
         direction: dir ? dir + 'bound' : null,
         allLanes: full,
         vehicleImpact: full ? 'all-lanes-closed' : li.note && /closed|closures|narrows/.test(li.note) ? 'some-lanes-closed' : null,
-        laneNote: li.note || null,
+        laneNote: li.note || null, closedLanes: kind === 'work zone' || li.alternating ? {} : li.lanes,
         startDate: p.start ? p.start * 1000 : null, endDate: p.end ? p.end * 1000 : null,
       });
     }
