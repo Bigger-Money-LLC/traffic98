@@ -147,4 +147,51 @@ async function va511Fetch(fetchFn) {
   return { cols, errors };
 }
 
-if (typeof module !== 'undefined') module.exports = { srGet, srSensors, srLanes, srApply, srFetch, va511Events, va511Fetch, vaTouches, laneInfo, routeDir, VA511_LAYERS };
+// VDOT WZDx GeoJSON -> Live events (same shape as local-work/normalize.js normalizeWzdx): one 'work-zone' per zone active
+// right now, plus one 'closed-lane' per closed lane. Point = centroid of the zone's coordinates.
+function srWzdxEvents(json, now = Date.now()) {
+  const out = [];
+  for (const f of (json && json.features) || []) {
+    const p = f.properties || {}, s = Date.parse(p.start_date), e = Date.parse(p.end_date);
+    if ((isFinite(s) && now < s) || (isFinite(e) && now > e)) continue;
+    const pts = []; (function walk(c) { if (typeof c[0] === 'number') pts.push(c); else c.forEach(walk); })((f.geometry && f.geometry.coordinates) || []);
+    if (!pts.length) continue;
+    const lon = pts.reduce((a, c) => a + c[0], 0) / pts.length, lat = pts.reduce((a, c) => a + c[1], 0) / pts.length;
+    const base = { kind: 'work-zone', source: 'vdot-wzdx', id: f.id || null, lon, lat, startDate: p.start_date || null, endDate: p.end_date || null,
+      vehicleImpact: p.vehicle_impact || null, details: p.core_details || null };
+    out.push(base);
+    for (const ln of p.lanes || []) if (ln && String(ln.status).toLowerCase() === 'closed')
+      out.push({ ...base, kind: 'closed-lane', laneOrder: ln.order ?? null, laneType: ln.type || null });
+  }
+  return out;
+}
+// SmarterRoads dataset paths (public); tokens are per user/dataset and never live in this repo
+const SR_PATHS = { incidents: '/incidentFiltered/incidentFilteredTMDD/current/incidentFiltered_tmdd.xml',
+  wzdx: '/workzone/workZoneJSON/current/workZone.json', sensors: '/trafficSensor/detectorTMDD/current/trafficSensor_tmdd.xml' };
+// tokens { incidents, wzdx, sensors } -> cfg for srGet
+const srCfg = (tok) => tok && Object.fromEntries(Object.entries(SR_PATHS).filter(([k]) => tok[k]).map(([k, path]) => [k, { path, token: tok[k] }]));
+// The whole Virginia live answer, used by BOTH serve.js (PC) and static.js (phone) so they can't drift apart.
+// cache: an object kept by the caller between calls (511 + incidents + sensors 60 s, WZDx 10 min - it is 1.8 MB on the wire)
+async function vaLive(fetchFn, cfg, bbox, cache, now = Date.now()) {
+  const errors = [], pad = 0.003, [s, w, n, e] = bbox;
+  const near = (r) => r.lat >= s - pad && r.lat <= n + pad && r.lon >= w - pad && r.lon <= e + pad;
+  const get = async (k, ttl, fn) => {
+    const c = cache[k]; if (c && now - c.t < ttl) return c.data;
+    try { const data = await fn(); cache[k] = { t: now, data }; return data; }
+    catch (err) { errors.push(String(err.message || err)); return c ? c.data : null; }  // stale beats nothing
+  };
+  const [va, sr, wz, sn] = await Promise.all([
+    get('va511', 60e3, () => va511Fetch(fetchFn)),
+    cfg && cfg.incidents ? get('sr', 60e3, () => srGet(fetchFn, cfg, 'incidents').then(srLanes)) : null,
+    cfg && cfg.wzdx ? get('wz', 600e3, () => srGet(fetchFn, cfg, 'wzdx', 120e3).then(JSON.parse)) : null,
+    cfg && cfg.sensors ? get('sn', 60e3, () => srGet(fetchFn, cfg, 'sensors').then(srSensors)) : null,
+  ]);
+  if (va) errors.push(...va.errors);
+  let events = va ? srApply(va511Events(va.cols, bbox, now), sr) : [];
+  if (wz) events = events.filter((r) => r.kind !== 'work zone').concat(srWzdxEvents(wz, now).filter(near));
+  const speeds = sn ? sn.filter(near).map((r) => ({ ...r, zones: now - (cache.sn?.t || 0) > 15 * 60e3 ? [] : r.zones })) : [];
+  const used = [sr && 'lanes', wz && 'work zones', sn && 'sensors'].filter(Boolean);
+  return { events, speeds, errors, source: 'VDOT 511' + (used.length ? ' + SmarterRoads (' + used.join(', ') + ')' : '') };
+}
+
+if (typeof module !== 'undefined') module.exports = { vaLive, srCfg, SR_PATHS, srWzdxEvents, srGet, srSensors, srLanes, srApply, srFetch, va511Events, va511Fetch, vaTouches, laneInfo, routeDir, VA511_LAYERS };

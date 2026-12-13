@@ -4,7 +4,10 @@
 //              data/cams-static.json, a snapshot the publish workflow builds. Cached 6 h on the device.
 //   osm, geo : answered 404 -> map.html already falls back to calling Overpass / Nominatim directly
 //   lastarea : kept on this device (IndexedDB)
-//   live     : Maryland CHART feeds block browsers, so empty (with a note)
+//   live     : Virginia: VDOT 511 + SmarterRoads (lane detail, work zones, sensor speeds) fetched directly - both allow
+//              browsers. SmarterRoads tokens live ONLY on this device (localStorage 't98:sr'), set once by opening the site
+//              with #sr=<base64 {incidents,wzdx,sensors}> (a fragment never reaches any server); #sr=clear forgets them.
+//              Maryland CHART blocks browsers, so empty (with a note)
 //   snap     : snapweb.js, the matcher running on this device
 window.T98_STATIC = /\.github\.io$/.test(location.hostname) || new URLSearchParams(location.search).has('static');
 if (window.T98_STATIC) (() => {
@@ -43,6 +46,14 @@ if (window.T98_STATIC) (() => {
     })().finally(() => { pend = null; }));
   }
 
+  const SRK = 't98:sr', h = /[#&]sr=([^&]+)/.exec(location.hash);
+  if (h) {
+    try { if (h[1] === 'clear') localStorage.removeItem(SRK); else localStorage.setItem(SRK, JSON.stringify(JSON.parse(atob(h[1].replace(/-/g, '+').replace(/_/g, '/'))))); }
+    catch (e) { alert('SmarterRoads setup link is damaged: ' + e.message); }
+    history.replaceState(null, '', location.pathname + location.search);   // don't leave tokens in the address bar / history
+  }
+  const srTok = () => { try { return JSON.parse(localStorage.getItem(SRK)); } catch { return null; } };
+  const vaCache = {};
   const realFetch = window.fetch.bind(window);
   window.fetch = async (input, init = {}) => {
     const url = typeof input === 'string' ? input : input.url;
@@ -54,10 +65,11 @@ if (window.T98_STATIC) (() => {
       if (name === 'osm' || name === 'geo') return new Response('not here', { status: 404 });
       if (name === 'live') {   // Virginia 511 allows browsers; Maryland CHART does not
         const bbox = (u.searchParams.get('bbox') || '').split(',').map(Number), va = typeof vaTouches === 'function' && vaTouches(bbox);
-        const r = va ? await va511Fetch(realFetch) : { cols: {}, errors: [] };
-        return json({ events: va ? va511Events(r.cols, bbox) : [], speeds: [], cameras: [],
+        const tok = srTok(), r = va ? await vaLive(realFetch, srCfg(tok), bbox, vaCache) : { events: [], speeds: [], errors: [], source: 'none (phone version)' };
+        if (va && !tok) r.errors.push('SmarterRoads not set up on this phone: lane detail, work-zone times and sensor speeds missing (open the setup link once)');
+        return json({ events: r.events, speeds: r.speeds, cameras: [],
           errors: r.errors.concat(va ? [] : ['Live incidents work for Virginia on the phone; Maryland (CHART) needs the PC version.']),
-          fetched: new Date().toISOString(), source: va ? 'VDOT Virginia 511' : 'none (phone version)' });
+          fetched: new Date().toISOString(), source: r.source });
       }
       if (name === 'lastarea') {
         if ((init.method || 'GET') === 'POST') { await kvSet('lastarea', init.body); return json('{"ok":1}'); }
