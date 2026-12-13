@@ -332,6 +332,12 @@ function loadCamModel(saved, s = tw) {
   s.trim = trimLL(saved.trim) ? { poly: trimLL(saved.trim) } : null;   // old two-corner saves come back as the same box   // the map-space keep-rectangle survives the reload like every other view edit
   s.views = saved.views && saved.views.length ? saved.views : [{ cam: saved.cam, auto: saved.auto, pins: saved.pins, W: saved.W, H: saved.H, manual: saved.manual }];
   s.vi = Math.min(s.views.length - 1, saved.vi == null ? 0 : saved.vi);
+  // start from the user's newest hand-made view, not a machine re-aim stacked on top of it; if the camera is
+  // pointing somewhere else right now, the PTZ check matches the live picture to the right saved view anyway
+  if (!(s.views[s.vi] && s.views[s.vi].manual)) {
+    let bi = -1; s.views.forEach((v, i) => { if (v.manual && v.cam && (bi < 0 || (v.t || 0) >= (s.views[bi].t || 0))) bi = i; });
+    if (bi >= 0) s.vi = bi;
+  }
   useView(s.vi, false, s);
 }
 function useView(i, save = true, s = tw) {   // switch to one of this camera's saved views
@@ -1138,6 +1144,11 @@ async function ptzTick(s = tw) {
     say(s, 'The camera moved. Holding the overlay until the picture is steady...');
     return;
   }
+  if (P.lost) {   // parked on a view we couldn't place: come back as soon as the picture matches a saved view
+    const bi = knownView(th, -1, s);
+    if (bi >= 0) { P.lost = false; useView(bi, false, s); holdView(false, s); say(s, `The camera moved back to a saved view - using that view's calibration.`); }
+    return;
+  }
   // moving: wait for two steady readings, then find the view
   const st = thumbCompare(P.last, th); P.last = th;
   if ((st.dx || st.dy) && st.best > st.same + 0.08 || st.same < 0.6 * P.base) { P.still = 0; return; }
@@ -1203,6 +1214,11 @@ async function reAim(fr, th, s = tw) {
   if (s.cam !== cam) return;
   if (!res.ok || !res.r) return fail(res.error || 'no answer');
   const r = res.r, q = scaleCam(r.p, 1 / fr.k);
+  if (r.fit < 0.35 && !win) {   // background (no one watching): a weak guess is never saved over the user's views
+    P.lost = true;   // ptzTick now only watches for the picture to match a saved view again (cheap, no re-aims)
+    say(s, `The camera moved to a view the road paint can't place (${Math.round(r.fit * 100)}% matched). Overlay off until it moves back to a saved view; open it to set this view by hand.`);
+    return;   // stays held: no overlay drawn from a wrong aim
+  }
   P.prev = s.vi; s.vi = -1; s.pins = []; s.autoP = q;
   setCamModel(q, Math.round(fr.W / fr.k), Math.round(fr.H / fr.k), true, s); pinView(th, s); P.touchT = Date.now();
   if (r.fit < 0.35) {   // not confident: new view entry; the user bends it by hand (Adjust view...), twin not restarted
