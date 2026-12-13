@@ -264,6 +264,7 @@
 <script>DRIVE_SIDE = localStorage.getItem('t98:side') || 'auto';</script>
 <script src="osm.js"></script>
 <script src="tod.js"></script>
+<script src="reversible.js"></script>
 <script src="drive.js" defer></script>
 <script src="route.js" defer></script>
 <script src="twin.js"></script>
@@ -408,10 +409,11 @@ async function restoreArea() {
 function loadArea(d) {
   const oldProj = A && A.proj;   // the metric plane is re-anchored to the new bbox's center below: remember the old one
   // reversible lanes (395 Express): morning inbound, afternoon outbound - by the time-of-day picker's hour
-  const revIn = revInbound(), cty = cityNear((d.bbox[1] + d.bbox[3]) / 2, (d.bbox[0] + d.bbox[2]) / 2);
-  const base = osmToBase(d.osm, d.bbox, { rev: { inbound: revIn, lon: cty && cty.lon, lat: cty && cty.lat } });
+  const revSt = revNow(), cty = cityNear((d.bbox[1] + d.bbox[3]) / 2, (d.bbox[0] + d.bbox[2]) / 2);
+  const base = osmToBase(d.osm, d.bbox, { rev: { states: revSt, lon: cty && cty.lon, lat: cty && cty.lat } });
   const net = buildNet(base);
-  A = { name: d.name, base, net, net0: net, edits: [], proj: base.proj, revIn, hasRev: base.edges.some((e) => e.rev) };
+  const hasRev = d.osm.elements.some((e) => e.tags && e.tags.oneway === 'reversible');
+  A = { name: d.name, base, net, net0: net, edits: [], proj: base.proj, revKey: JSON.stringify(revSt), hasRev };
   A.raw = d;   // keep the source data so the last area can be re-saved to disk on every change
   // Demand comes from the roads themselves: every road entering the map brings lanes x a per-lane rush-hour flow for
   // its class (osm.js PER_LANE), so a 5-lane freeway gets ~5x a ramp and far more than a side street. The Traffic
@@ -1041,7 +1043,27 @@ $('vph').oninput = vphOut; vphOut();
   sel.innerHTML = '<option value="now">Now</option>' + Array.from({ length: 24 }, (_, h) => `<option value="${h}">${fmt(h)}</option>`).join('') + '<option value="off">Off (no rush direction)</option>';
   sel.onchange = () => { if (S) S.todT0 = S.t; todTick(true); };
 }
-function revInbound() { const h = todHour(); return (h === null ? new Date().getHours() : h) < 12; }
+// Reversible lanes (reversible.js): VDOT/Transurban schedule for the 95/395 Express Lanes, overridden by the live
+// status (serve.js /lanestatus -> expresslanes.com) when the clock is "Now"; noon rule for other reversible roads.
+// A picked hour uses the schedule for today's weekday at that hour.
+let REV_LIVE = null;
+function revFetch() {
+  fetch('lanestatus').then((r) => (r.ok ? r.json() : null)).then((j) => {
+    const s = j && parseLive(j.road95and395); REV_LIVE = s ? { va95: s, txt: j.road95and395, t: Date.now() } : null;
+  }).catch(() => { REV_LIVE = null; });
+}
+revFetch(); setInterval(revFetch, 5 * 60e3);
+function revNow() {
+  const v = $('todSel').value, now = v === 'now' || v === '' || v === 'off';
+  const live = now && REV_LIVE && Date.now() - REV_LIVE.t < 15 * 60e3 ? REV_LIVE : null;
+  return revStates({ hour: now ? null : todHour(), live });
+}
+function revLabel() {
+  if (!A || !A.hasRev) return '';
+  const s = JSON.parse(A.revKey);
+  const live = REV_LIVE && ($('todSel').value === 'now') ? ' (live)' : ' (schedule)';
+  return A.base.edges.some((e) => e.rev) || s.va95 === 'X' ? ` | 95/395 Express: ${REV_TXT[s.va95]}${live}` : '';
+}
 function todHour() {
   const v = $('todSel').value;
   if (v === 'off') return null;
@@ -1054,7 +1076,7 @@ function todTick(force) {
   if (A.todFor !== A.name) { A.todFor = A.name; A.city = cityNear(A.proj.lon0, A.proj.lat0); }
   // noon passed on the real clock, or an hour was picked: flip the reversible lanes (a picked hour's own sim clock
   // crossing noon does not: the reload would restart that clock)
-  if (A.hasRev && (force || $('todSel').value === 'now') && A.revIn !== revInbound() && A.raw) {
+  if (A.hasRev && (force || $('todSel').value === 'now') && A.revKey !== JSON.stringify(revNow()) && A.raw) {
     const ed = A.edits; loadArea(A.raw); if (ed && ed.length) { A.edits = ed; rebuild(); }
     return;
   }
@@ -1062,7 +1084,7 @@ function todTick(force) {
   if (A.city) todSet(S, b, (A.city.lon - A.proj.lon0) * A.proj.kx, (A.city.lat - A.proj.lat0) * A.proj.ky);
   else S.tod = null;
   const hh = h === null ? '' : `${Math.floor(h) % 12 || 12}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'} - `;
-  const txt = h === null ? 'off' : hh + rushLabel(b, A.city);
+  const txt = (h === null ? 'off' : hh + rushLabel(b, A.city)) + revLabel();
   if (force || txt !== todShown) { todShown = txt; $('todO').textContent = txt; }
 }
 $('colorBy').onchange = drawLegend; drawLegend();

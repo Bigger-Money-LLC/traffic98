@@ -81,6 +81,7 @@ async function osm(bbox, bld) {
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png' };
 const GEO = new Map();
+let LANE = null;   // /lanestatus cache
 // Never die on one bad request: a stray error (a Snap helper that quit early, a tab closed mid-download) is logged
 // and the server keeps serving. Before this, one 'write EOF' from snap.py's stdin killed Traffic98 for every window.
 process.on('uncaughtException', (e) => console.error(new Date().toISOString(), 'kept running after:', e && e.stack || e));
@@ -108,6 +109,16 @@ http.createServer(async (req, res) => {
       const d = c.id.startsWith('511:') ? { ...c, ...(await CAMS.camDetail(c.id)) } : c;
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify(d));
+    }
+    if (u.pathname === '/lanestatus') {   // 95/395 Express Lanes direction (expresslanes.com), cached 2 min
+      if (!LANE || Date.now() - LANE.t > 120e3) {
+        const r = await fetch('https://www.expresslanes.com/maps-api/lane-status', { headers: { 'User-Agent': 'Mozilla/5.0 traffic98' } });
+        if (!r.ok) throw new Error('lane status HTTP ' + r.status);
+        const j = await r.json();
+        LANE = { t: Date.now(), body: JSON.stringify({ road95and395: j.road95and395 || null }) };
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(LANE.body);
     }
     if (u.pathname === '/geo') {    // address search: OSM Nominatim (1 req/s policy; we only call it on Enter), cached
       const q = (u.searchParams.get('q') || '').trim().slice(0, 200);

@@ -581,8 +581,12 @@ Justin: operator spots a jam, changes the road, sees if it's fixed. Built on the
   (position tracked along the route, forward-only for loops); off route (>150 m) it falls back to nearest ahead.
   Gate `node routetest.js` (LIVE=1 adds a real Rosslyn -> Union Station route).
 - **Reversible lanes** (osm.js reversibleDirs): oneway=reversible (395/95 Express) = one direction for the whole
-  facility: inbound to the nearest downtown before noon, outbound after (time-of-day picker's hour; noon on the
-  real clock reloads the area). Longest run is pointed by which end is nearer downtown; ramps follow by the gore
+  facility. 95/395 Express (reversible.js): Transurban/VDOT published schedule (weekday N 2:30-11, S 12-1 am;
+  Sat S until 2 pm, N from 4 pm; Sun N; summer midday reversal 10 am-1 pm; Memorial/Labor Day N), overridden by
+  the live status (serve.js /lanestatus -> expresslanes.com/maps-api/lane-status; not on the static phone site,
+  which has no proxy) while the clock is "Now". "Closed for reversal" removes the lanes and the one-way approach
+  pieces that only feed them. Other reversible roads: inbound to the nearest downtown before noon, outbound after
+  (any change reloads the area). Longest run is pointed by which end is nearer downtown; ramps follow by the gore
   angle at shared nodes. Old rule: motorway pieces one-way in drawn order, ramps two-way -> head-on + U-turns.
   Gate `node revtest.js` (data/rev395.json, Shirlington -> Pentagon).
 - **Drive mode cameras**: video goes on the road only for cameras YOU lined up (green: saved ok / manual view).
