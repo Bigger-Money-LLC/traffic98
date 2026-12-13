@@ -21,8 +21,58 @@ function osmQuery(bbox) {
   return `[out:json][timeout:90];way["highway"~"${OSM_HIGHWAY_RE}"](${bbox.join(',')});(._;>;);out body;`;
 }
 
+// Reversible lanes (oneway=reversible: I-395 / I-95 Express Lanes, Kennedy Expressway, ...): ONE direction at a
+// time, the whole facility the same way. OSM only says "reversible", so: before noon inbound toward the nearest
+// downtown, after noon outbound (VDOT runs the 395 Express north ~2-11 am weekdays, south ~1 pm-midnight). The
+// longest reversible run is pointed by "which end is nearer downtown"; the rest follow it across shared nodes by
+// the gore angle: a ramp leaving the flow's way is an exit (flows out), one pointing back against it is an
+// entrance (flows in). The old rule made reversible motorways one-way in drawn order and reversible ramps two-way:
+// cars met head-on and U-turned in the middle of 395. -> Map(run index -> +1 drawn direction, -1 reversed)
+function reversibleDirs(runs, pt, rev) {
+  const out = new Map(), at = new Map(), idx = [];
+  runs.forEach((r, k) => { if (r.way.tags.oneway === 'reversible') { idx.push(k); r.ids.forEach((id, m) => { let l = at.get(id); if (!l) at.set(id, (l = [])); l.push([k, m]); }); } });
+  if (!idx.length) return out;
+  const tan = (r, m) => {   // drawn-direction tangent at node m, over ~30 m each side (OSM nodes can be 1 m apart)
+    const P = (j) => pt[r.ids[j]];
+    let a = m, b = m;
+    while (a > 0 && Math.hypot(P(a)[0] - P(m)[0], P(a)[1] - P(m)[1]) < 30) a--;
+    while (b < r.ids.length - 1 && Math.hypot(P(b)[0] - P(m)[0], P(b)[1] - P(m)[1]) < 30) b++;
+    const dx = P(b)[0] - P(a)[0], dy = P(b)[1] - P(a)[1], L = Math.hypot(dx, dy) || 1;
+    return [dx / L, dy / L];
+  };
+  const len = (r) => r.ids.reduce((s, id, i) => (i ? s + Math.hypot(pt[id][0] - pt[r.ids[i - 1]][0], pt[id][1] - pt[r.ids[i - 1]][1]) : 0), 0);
+  const left = new Set(idx);
+  while (left.size) {
+    // seed: the longest unset reversible run (prefer the motorway itself over its ramps)
+    const seed = [...left].sort((a, b) => (runs[b].way.tags.highway === 'motorway') - (runs[a].way.tags.highway === 'motorway') || len(runs[b]) - len(runs[a]))[0];
+    const r = runs[seed], p0 = pt[r.ids[0]], p1 = pt[r.ids[r.ids.length - 1]];
+    let d = rev.inbound ? 1 : -1;   // no downtown known: drawn direction in the morning
+    if (rev.cx != null) { const fwdIn = Math.hypot(p1[0] - rev.cx, p1[1] - rev.cy) < Math.hypot(p0[0] - rev.cx, p0[1] - rev.cy); d = fwdIn === rev.inbound ? 1 : -1; }
+    out.set(seed, d); left.delete(seed);
+    // spread: strongest angle first, so a ramp meeting at a right angle is set by a clearer neighbour if it has one
+    const q = [seed];
+    while (q.length) {
+      const k = q.shift(), rk = runs[k], dk = out.get(k);
+      const cand = [];
+      rk.ids.forEach((id, m) => {
+        const l = at.get(id); if (!l || l.length < 2) return;
+        const t = tan(rk, m), flow = [t[0] * dk, t[1] * dk];
+        for (const [j, mj] of l) {
+          if (!left.has(j)) continue;
+          const tj = tan(runs[j], mj), c = tj[0] * flow[0] + tj[1] * flow[1];
+          cand.push([j, c]);
+        }
+      });
+      cand.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+      for (const [j, c] of cand) if (left.has(j)) { out.set(j, c >= 0 ? 1 : -1); left.delete(j); q.push(j); }
+    }
+  }
+  return out;
+}
+
 // osm = Overpass JSON, bbox = [s, w, n, e]: roads are cut where they leave the box (cut ends = map edge)
-function osmToBase(osm, bbox) {
+// opt.rev = { inbound (true = morning direction), lon, lat (downtown, optional) } for reversible lanes
+function osmToBase(osm, bbox, opt = {}) {
   const [s, w, n, e] = bbox, lat0 = (s + n) / 2, lon0 = (w + e) / 2;
   const kx = 111320 * Math.cos((lat0 * Math.PI) / 180), ky = 110574;
   const proj = { lat0, lon0, kx, ky };
@@ -49,11 +99,13 @@ function osmToBase(osm, bbox) {
   const use = {};
   for (const r of runs) r.ids.forEach((id, i) => { use[id] = (use[id] || 0) + (i === 0 || i === r.ids.length - 1 ? 2 : 1); });
   const nodes = {}, edges = [];
-  for (const r of runs) {
-    const t = r.way.tags, cls = t.highway, ow = t.oneway;
-    const fwd = ow !== '-1', back = !(ow === 'yes' || ow === 'true' || ow === '1' || ow === '-1' || t.junction === 'roundabout' || cls === 'motorway');
+  const rv = opt.rev || { inbound: new Date().getHours() < 12 };
+  const revD = reversibleDirs(runs, pt, { inbound: rv.inbound, cx: rv.lon == null ? null : (rv.lon - lon0) * kx, cy: rv.lat == null ? null : (rv.lat - lat0) * ky });
+  runs.forEach((r, k) => {
+    const t = r.way.tags, cls = t.highway, ow = t.oneway, rd = revD.get(k);
+    const fwd = rd ? rd > 0 : ow !== '-1', back = rd ? rd < 0 : !(ow === 'yes' || ow === 'true' || ow === '1' || ow === '-1' || t.junction === 'roundabout' || cls === 'motorway');
     const level = t.layer ? parseInt(t.layer, 10) || 0 : t.bridge && t.bridge !== 'no' ? 1 : t.tunnel && t.tunnel !== 'no' ? -1 : 0;
-    const props = { rank: OSM_CLASS[cls][0], vmax: osmSpeed(t.maxspeed, cls), name: t.name || t.ref || cls, cls, level,
+    const props = { rank: OSM_CLASS[cls][0], vmax: osmSpeed(t.maxspeed, cls), name: t.name || t.ref || cls, cls, level, rev: rd ? 1 : undefined,
       lanes: +t.lanes || null, way: r.way.id, ring: t.junction === 'roundabout' || t.junction === 'circular' || undefined };
     // lanes per direction: lanes:forward/backward if tagged, else lanes (a two-way road's total split in half, an odd
     // middle lane = center turn lane), else a class default (estimated, flagged nlEst)
@@ -74,7 +126,7 @@ function osmToBase(osm, bbox) {
       }
       start = i;
     }
-  }
+  });
   const merged = mergeClusters(nodes, edges);
   junctionBoxes(nodes, merged);
   return { nodes, edges: merged, signals: sigs, proj, bbox };

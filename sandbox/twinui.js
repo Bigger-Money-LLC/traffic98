@@ -1404,6 +1404,7 @@ function twinOpenCam(c) {   // called by openCam: load this camera's saved calib
   tw.trim = null; tw.trimMode = false; tw.tdrag = null; $('twTrimBox').hidden = true;
   $('twCalBox').hidden = true;
   if (c.peek && !(A && camInArea(c))) { autoMsg('Viewing only. Move the map here and press Simulate this view to overlay it.'); return; }
+  if (driveOn() && !camManual(c.name)) { autoMsg('Drive mode: video only (not lined up by you, so it is not put on the road).'); return; }
   ensureCamArea(c);   // clicking a camera = its roads load and traffic runs there, without being asked
   const saved = JSON.parse(localStorage.getItem('twin:' + c.name) || 'null');
   tw.ok = !!(saved && saved.ok);

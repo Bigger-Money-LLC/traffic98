@@ -407,9 +407,11 @@ async function restoreArea() {
 }
 function loadArea(d) {
   const oldProj = A && A.proj;   // the metric plane is re-anchored to the new bbox's center below: remember the old one
-  const base = osmToBase(d.osm, d.bbox);
+  // reversible lanes (395 Express): morning inbound, afternoon outbound - by the time-of-day picker's hour
+  const revIn = revInbound(), cty = cityNear((d.bbox[1] + d.bbox[3]) / 2, (d.bbox[0] + d.bbox[2]) / 2);
+  const base = osmToBase(d.osm, d.bbox, { rev: { inbound: revIn, lon: cty && cty.lon, lat: cty && cty.lat } });
   const net = buildNet(base);
-  A = { name: d.name, base, net, net0: net, edits: [], proj: base.proj };
+  A = { name: d.name, base, net, net0: net, edits: [], proj: base.proj, revIn, hasRev: base.edges.some((e) => e.rev) };
   A.raw = d;   // keep the source data so the last area can be re-saved to disk on every change
   // Demand comes from the roads themselves: every road entering the map brings lanes x a per-lane rush-hour flow for
   // its class (osm.js PER_LANE), so a 5-lane freeway gets ~5x a ramp and far more than a side street. The Traffic
@@ -632,6 +634,14 @@ async function loadAllCams() {
 // 1 = auto calibrate only (blue). Saves carry the camera's map spot (at); older ones only the pole spot, so
 // they match the nearest camera within 80 m.
 var CAMD = new Map();   // var: camStat can run before this line
+// Drive mode: a camera's video goes onto the road only if YOU lined it up (green). Auto-only (blue) and new cameras
+// just play - no auto-align snapping to the road, no area loads, no CPU spent on it while driving.
+const driveOn = () => !!(window.DRIVE && DRIVE.on);
+function camManual(name) {
+  let o; try { o = JSON.parse(localStorage.getItem('twin:' + name) || 'null'); } catch (e) { return false; }
+  if (!o) return false;
+  return !!(o.ok || (o.views || [o]).some((v) => v && v.manual && v.cam));
+}
 function camMarks() {
   const s = map.getSource('cams'); if (!s || !CAMS) return false;
   const ix = new Map(CAMS.map(([lo, la], i) => [lo.toFixed(5) + ',' + la.toFixed(5), i]));
@@ -1031,16 +1041,23 @@ $('vph').oninput = vphOut; vphOut();
   sel.innerHTML = '<option value="now">Now</option>' + Array.from({ length: 24 }, (_, h) => `<option value="${h}">${fmt(h)}</option>`).join('') + '<option value="off">Off (no rush direction)</option>';
   sel.onchange = () => { if (S) S.todT0 = S.t; todTick(true); };
 }
+function revInbound() { const h = todHour(); return (h === null ? new Date().getHours() : h) < 12; }
 function todHour() {
   const v = $('todSel').value;
   if (v === 'off') return null;
-  if (v === 'now') { const d = new Date(); return d.getHours() + d.getMinutes() / 60; }
+  if (v === 'now' || v === '') { const d = new Date(); return d.getHours() + d.getMinutes() / 60; }
   return (+v + ((S ? S.t - (S.todT0 || 0) : 0) / 3600)) % 24;
 }
 let todShown = '';
 function todTick(force) {
   if (!S || !A) return;
   if (A.todFor !== A.name) { A.todFor = A.name; A.city = cityNear(A.proj.lon0, A.proj.lat0); }
+  // noon passed on the real clock, or an hour was picked: flip the reversible lanes (a picked hour's own sim clock
+  // crossing noon does not: the reload would restart that clock)
+  if (A.hasRev && (force || $('todSel').value === 'now') && A.revIn !== revInbound() && A.raw) {
+    const ed = A.edits; loadArea(A.raw); if (ed && ed.length) { A.edits = ed; rebuild(); }
+    return;
+  }
   const h = todHour(), b = h === null || !A.city ? 0 : rushAt(h);
   if (A.city) todSet(S, b, (A.city.lon - A.proj.lon0) * A.proj.kx, (A.city.lat - A.proj.lat0) * A.proj.ky);
   else S.tod = null;

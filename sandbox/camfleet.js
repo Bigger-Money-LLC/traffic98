@@ -121,7 +121,7 @@ async function fleetAlign(s) {
   } catch (err) { console.error(err); done('aerial photo did not load'); }
 }
 function fleetAlignNext() {   // one at a time, nearest the middle of the screen first, only cameras in view
-  if (FLEET.aligning || !A || !A.net || document.hidden) return;
+  if (FLEET.aligning || !A || !A.net || document.hidden || driveOn()) return;   // drive mode: no auto-align
   const s = [...FLEET.cams.values()].filter((q) => q.cam && q.v && q.v.readyState >= 2 && !q.camP && !q.alignTried && !q.inWin && !sameCam(q) && !camOff(q) &&
     !localStorage.getItem('twin:' + q.cam.name) && camInArea(q.cam) && fleetOnScreen(q)).sort((a, b) => a.rank - b.rank)[0];
   if (s) fleetAlign(s);
@@ -216,7 +216,7 @@ function fleetTick() {   // once a second: attach a few, govern, keep shown/hidd
       s.inWin = false;
       if (localStorage.getItem('twin:' + s.cam.name) !== s.savedAt) { s.view = null; s.camP = null; fleetLoad(s); }
     }
-    const show = fleetAll() && !!s.view && !s.ptz.held && !camOff(s);   // Off for this camera: not drawn, so not streamed either
+    const show = fleetAll() && !!s.view && !s.ptz.held && !camOff(s) && (!driveOn() || camManual(s.cam.name));   // drive: yours only   // Off for this camera: not drawn, so not streamed either
     if (show !== s.show || (show && !s.proj)) { s.show = show; buildProj(s); }
   }
   fleetGovern();

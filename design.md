@@ -580,6 +580,13 @@ Justin: operator spots a jam, changes the road, sees if it's fixed. Built on the
   sim). Drive mode with a route: the camera window shows the NEXT camera on the route ahead, any distance
   (position tracked along the route, forward-only for loops); off route (>150 m) it falls back to nearest ahead.
   Gate `node routetest.js` (LIVE=1 adds a real Rosslyn -> Union Station route).
+- **Reversible lanes** (osm.js reversibleDirs): oneway=reversible (395/95 Express) = one direction for the whole
+  facility: inbound to the nearest downtown before noon, outbound after (time-of-day picker's hour; noon on the
+  real clock reloads the area). Longest run is pointed by which end is nearer downtown; ramps follow by the gore
+  angle at shared nodes. Old rule: motorway pieces one-way in drawn order, ramps two-way -> head-on + U-turns.
+  Gate `node revtest.js` (data/rev395.json, Shirlington -> Pentagon).
+- **Drive mode cameras**: video goes on the road only for cameras YOU lined up (green: saved ok / manual view).
+  Blue/new cameras just play; no auto-align (camfleet skips), no area load from the camera window.
 ## 12. Later (scale-up, not now)
 - Network: OSM via Overpass → lane-level graph (lanes, turn:lanes, signals, speed, oneway, RTOR bans).
 - Demand: global pipeline 11g (population grid + places → gravity/radiation → assignment); local OD/counts
