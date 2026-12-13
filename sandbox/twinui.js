@@ -561,12 +561,31 @@ function adjApply(save) {   // sliders -> pose -> live rebuild (coalesced to one
   const p = tw.camP, V = tw.view; if (!tw.adj || !p || !V) return;
   const v = tw.views[tw.vi]; if (v) v.manual = true;   // hand-set aim: the auto touch-up must never overwrite it
   for (const k in ADJ) { const a = ADJ[k], v = +$(a.el).value; a.set(p, v, V); $(a.lab).textContent = a.fmt(v); }
-  if (save) { setCamModel(p, V.W, V.H, true); return; }
+  if (save) { setCamModel(p, V.W, V.H, true); const w = tw.views[tw.vi]; if (w) w.manual = true; saveViews(tw); return; }
   if (adjPend) return;
   adjPend = true;
   requestAnimationFrame(() => { adjPend = false; if (tw.adj && tw.camP) setCamModel(tw.camP, tw.view.W, tw.view.H, false); });
 }
-$('twAdj').onclick = () => adjOpen(!tw.adj);
+// Adjust view never waits on auto-calibration: with no pose yet, stop the auto run and start the sliders from a
+// rough pose (listed spot, 10 m mast, facing the nearest road) so a hand calibration can begin at once.
+async function adjStart() {
+  const c = tw.cam; if (!c) return;
+  if (tw.camP) return adjOpen(!tw.adj);
+  cancelAuto(); autoMsg('Manual: loading the roads around this camera...');
+  if (!(A && A.net && camInArea(c)) && !(await ensureCamArea(c))) return autoMsg('Could not load the roads around this camera.');
+  if (tw.cam !== c) return;
+  if (tw.camP) { autoMsg('Manual: adjusting the saved calibration.'); return adjOpen(true); }
+  const v = $('camV'), W = v.videoWidth || 320, H = v.videoHeight || 240, g = toXYp(c.lon, c.lat);
+  let best = null;
+  for (const e of A.net.list) for (const [x, y] of e.pts) { const d = Math.hypot(x - g.x, y - g.y); if (d > 4 && (!best || d < best.d)) best = { d, x, y }; }
+  const yaw = best ? Math.atan2(best.y - g.y, best.x - g.x) : 0, h = 10;
+  const p = { x: g.x, y: g.y, h, yaw, pitch: Math.atan2(h, 50), roll: 0, f: W / 2 / Math.tan((30 * Math.PI) / 180) };
+  tw.autoP = null; tw.pairs = []; tw.pins = [];
+  setCamModel(p, W, H, false);
+  adjOpen(true);
+  autoMsg('Manual: rough start pose (facing the nearest road). Drag Direction first, then Tilt and Zoom, until the lines sit on the paint.');
+}
+$('twAdj').onclick = adjStart;
 $('twAdjDone').onclick = () => adjOpen(false);
 $('twAdjAuto').onclick = () => { if (!tw.autoP) return; const v = tw.views[tw.vi]; if (v) v.manual = false; setCamModel(tw.autoP, tw.view.W, tw.view.H); adjSync(); autoMsg('Back to the calibration the machine found.'); };
 for (const k in ADJ) {
@@ -1422,6 +1441,7 @@ function twinOpenCam(c) {   // called by openCam: load this camera's saved calib
   $('twCalBox').hidden = true;
   if (c.peek && !(A && camInArea(c))) { autoMsg('Viewing only. Move the map here and press Simulate this view to overlay it.'); return; }
   if (driveOn() && !camManual(c.name)) { autoMsg('Drive mode: video only (not lined up by you, so it is not put on the road).'); return; }
+  $('twAdj').disabled = false;   // hand adjust is available at once, auto-calibration or not
   ensureCamArea(c);   // clicking a camera = its roads load and traffic runs there, without being asked
   const saved = JSON.parse(localStorage.getItem('twin:' + c.name) || 'null');
   tw.ok = !!(saved && saved.ok);

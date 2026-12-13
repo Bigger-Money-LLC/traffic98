@@ -5,3 +5,5 @@ local-work/cache/
 sandbox/models/
 local-work/models/
 _site/
+local-work/.venv/
+local-work/calbench/clips/
