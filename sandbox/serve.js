@@ -169,9 +169,31 @@ if (u.pathname === '/sharedcal' && req.method === 'POST') {
   const o = JSON.parse(Buffer.concat(chunks).toString('utf8'));
   if (!o || typeof o.cams !== 'object') { res.writeHead(400); return res.end('no cams'); }
   const F = path.join(ROOT, 'data', 'shared-calib.json'), tmp = F + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(o)); fs.renameSync(tmp, F);
+  // merge: newest per camera wins; cameras only in the file (another browser) are kept
+  let old = {}; try { old = JSON.parse(fs.readFileSync(F, 'utf8')).cams || {}; } catch (e) { /* first share */ }
+  const st = (x) => (x && (x.savedT || x.sharedT)) || 0, cams = { ...old };
+  for (const [k, v] of Object.entries(o.cams)) if (!cams[k] || st(v) >= st(cams[k])) cams[k] = v;
+  const keys = Object.keys(cams).sort(), sorted = {}; for (const k of keys) sorted[k] = cams[k];   // stable order = small git diffs
+  fs.writeFileSync(tmp, JSON.stringify({ t: Math.max(o.t || 0, ...keys.map((k) => st(cams[k]))), cams: sorted }, null, 0).replace(/,"(?=[^"]+":\{"cam")/g, ',\n"'));
+  fs.renameSync(tmp, F);
   res.writeHead(200, { 'Content-Type': 'application/json' });
-  return res.end(JSON.stringify({ ok: 1, n: Object.keys(o.cams).length }));
+  return res.end(JSON.stringify({ ok: 1, n: keys.length }));
+}
+// POST /sharedcal/publish - File > Publish camera calibrations to phone: commit data/shared-calib.json and push
+// (origin pushes to both repos). Only that file is committed.
+if (u.pathname === '/sharedcal/publish' && req.method === 'POST') {
+  const git = (...a) => new Promise((ok) => require('child_process').execFile('git', a, { cwd: ROOT, windowsHide: true, timeout: 120e3 },
+    (err, so, se) => ok({ err, out: String(so || '') + String(se || '') })));
+  const send = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  await git('add', 'data/shared-calib.json');
+  const d = await git('diff', '--cached', '--quiet', '--', 'data/shared-calib.json');
+  if (!d.err) return send({ ok: 1, same: 1 });
+  const c = await git('commit', '-m', 'Camera calibrations from PC (shared-calib.json)', '--', 'data/shared-calib.json');
+  if (c.err) return send({ ok: 0, error: c.out.trim().slice(-400) });
+  const h = (await git('rev-parse', '--short', 'HEAD')).out.trim();
+  const p = await git('push');
+  if (p.err) return send({ ok: 0, error: 'committed ' + h + ' but push failed: ' + p.out.trim().slice(-400) });
+  return send({ ok: 1, commit: h });
 }
 // POST /snap - refine a camera pose: snap.py matches the video against the aerial rendered through the pose (local, CPU)
 if (u.pathname === '/snap' && req.method === 'POST') {

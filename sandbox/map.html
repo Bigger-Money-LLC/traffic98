@@ -1343,6 +1343,7 @@ const MENUS = {
     ['Save road edits...', saveEdits, '', !A || !A.edits.length],
     '-',
     ['Share my camera calibrations...', () => sharedCalExport()],
+    ['Publish camera calibrations to phone', () => sharedCalPublish()],
     '-',
     ['Save picture of map', () => { map.once('render', () => { const a = document.createElement('a'); a.href = map.getCanvas().toDataURL('image/png'); a.download = 'traffic98-map.png'; a.click(); }); map.triggerRepaint(); }],
   ],

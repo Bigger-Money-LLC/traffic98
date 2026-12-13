@@ -323,8 +323,9 @@ function saveViews(s = tw) {
   const v = s.views[s.vi];   // top level = the view in use now (what older saves had), plus every known view
   localStorage.setItem('twin:' + s.cam.name, JSON.stringify({ cam: v.cam, auto: v.auto, pins: v.pins, W: v.W, H: v.H, vi: s.vi, manual: !!v.manual, swings: s.swings || null, trim: s.trim || null,
     views: s.views.slice(-8).map((q) => ({ cam: q.cam, auto: q.auto, pins: q.pins, W: q.W, H: q.H, thumb: q.thumb, base: q.base, t: q.t, manual: !!q.manual })),
-    at: [s.cam.lon, s.cam.lat], ok: !!s.ok }));
+    at: [s.cam.lon, s.cam.lat], ok: !!s.ok, savedT: Date.now() }));
   if (s === tw && typeof camMarks === 'function') camMarks();   // recolour this camera's map icon
+  if (typeof sharedCalSync === 'function') sharedCalSync();   // PC: keep data/shared-calib.json current (sharedcal.js)
 }
 function loadCamModel(saved, s = tw) {
   s.swings = saved.swings || null;   // PTZ: the user's marked view centers [[lon, lat], ...]
