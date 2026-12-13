@@ -10,6 +10,8 @@ const NZ = require('../local-work/normalize.js');
 const { osmQuery } = require('./osm.js');
 const crypto = require('crypto');
 const CAMS = require('./cams.js');
+const VA = require('./va511.js');
+let VA_C = null;   // VA 511 layers, cached 60 s
 
 const PORT = +process.env.PORT || 8098, ROOT = __dirname;
 const CHART = 'https://chartexp1.sha.maryland.gov/CHARTExportClientService/';
@@ -38,6 +40,13 @@ async function live(bbox) {
   await Promise.all(Object.keys(FEEDS).map(async (k) => {
     try { raw[k] = await feed(k); } catch (e) { errors.push(String(e.message || e)); raw[k] = null; }
   }));
+  let va = [];
+  if (VA.vaTouches(bbox)) {
+    try {
+      if (!VA_C || Date.now() - VA_C.t > TTL) VA_C = { t: Date.now(), ...(await VA.va511Fetch(fetch)) };
+      errors.push(...VA_C.errors); va = VA.va511Events(VA_C.cols, bbox);
+    } catch (e) { errors.push('VA 511: ' + (e.message || e)); }
+  }
   const o = NZ.normalizeAll({ wzdx: raw.wzdx, events: raw.events, closures: raw.closures, cameras: raw.cameras, speeds: raw.speeds, dcCameras: null },
     { bbox, now: Date.now() });
   const [s, w, n, e] = bbox, pad = 0.003, lat0 = (s + n) / 2;
@@ -45,8 +54,8 @@ async function live(bbox) {
   const km = (r) => Math.hypot((r.lon - (w + e) / 2) * 111.32 * Math.cos((lat0 * Math.PI) / 180), (r.lat - lat0) * 110.574);
   const cameras = o.cameras.filter((c) => c.streamUrl && km(c) < 5).sort((a, b) => km(a) - km(b)).slice(0, 6)
     .map((c) => ({ ...c, km: +km(c).toFixed(2) }));
-  return { events: o.events.filter(near), speeds: o.speedObs.filter(near), cameras, errors, fetched: new Date().toISOString(),
-    source: 'Maryland DOT SHA - CHART / MDOT WZDx' };
+  return { events: va.concat(o.events.filter(near)), speeds: o.speedObs.filter(near), cameras, errors, fetched: new Date().toISOString(),
+    source: (va.length || VA.vaTouches(bbox) ? 'VDOT Virginia 511, ' : '') + 'Maryland DOT SHA - CHART / MDOT WZDx' };
 }
 
 const OSM_HOSTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];

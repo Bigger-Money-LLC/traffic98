@@ -52,7 +52,13 @@ if (window.T98_STATIC) (() => {
     try {
       if (name === 'ping') return new Response('traffic98');
       if (name === 'osm' || name === 'geo') return new Response('not here', { status: 404 });
-      if (name === 'live') return json({ events: [], speeds: [], cameras: [], errors: ['Live incident data (Maryland CHART) needs the PC version - the agency blocks browsers.'], fetched: new Date().toISOString(), source: 'none (phone version)' });
+      if (name === 'live') {   // Virginia 511 allows browsers; Maryland CHART does not
+        const bbox = (u.searchParams.get('bbox') || '').split(',').map(Number), va = typeof vaTouches === 'function' && vaTouches(bbox);
+        const r = va ? await va511Fetch(realFetch) : { cols: {}, errors: [] };
+        return json({ events: va ? va511Events(r.cols, bbox) : [], speeds: [], cameras: [],
+          errors: r.errors.concat(va ? [] : ['Live incidents work for Virginia on the phone; Maryland (CHART) needs the PC version.']),
+          fetched: new Date().toISOString(), source: va ? 'VDOT Virginia 511' : 'none (phone version)' });
+      }
       if (name === 'lastarea') {
         if ((init.method || 'GET') === 'POST') { await kvSet('lastarea', init.body); return json('{"ok":1}'); }
         const b = await kvGet('lastarea'); return b ? json(b) : json('{"error":"no saved area yet"}', 404);

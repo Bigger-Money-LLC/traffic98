@@ -265,6 +265,7 @@
 <script src="osm.js"></script>
 <script src="tod.js"></script>
 <script src="reversible.js"></script>
+<script src="va511.js"></script>
 <script src="drive.js" defer></script>
 <script src="route.js" defer></script>
 <script src="twin.js"></script>
@@ -545,7 +546,7 @@ async function loadLive() {
   const nClose = ev.filter((r) => r.full && r.m.edges.length).length;
   $('lStat').textContent = `${ev.length} events, ${o.speeds.length} speed sensors, ${o.cameras.length} cameras nearby. ${nClose} full closure(s) on model roads.` +
     (o.errors.length ? ' Feed errors: ' + o.errors.join('; ') : '');
-  $('lSrc').textContent = `Source: ${o.source}. Fetched ${new Date(o.fetched).toLocaleTimeString()}. Maryland only - Virginia/DC feeds need a signup (see local-work/sources.md).`;
+  $('lSrc').textContent = `Source: ${o.source}. Fetched ${new Date(o.fetched).toLocaleTimeString()}. Virginia (VDOT 511) and Maryland; DC not yet.`;
   $('lApply').disabled = !nClose;
 }
 function openCam(i) {   // one of the 'Live data' cameras near the area (Maryland CHART)
