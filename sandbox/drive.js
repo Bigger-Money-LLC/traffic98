@@ -1,0 +1,231 @@
+// Drive mode: follow the phone's GPS. The map rides along heading-up with you low on the screen, so what loads and
+// simulates (map.html auto-load, around the map center) is the road AHEAD of you; the camera window keeps showing
+// the nearest live camera ahead; the drive bar says where the sim has traffic backing up ahead.
+// Needs https (GitHub Pages) or localhost: browsers only give GPS to secure pages.
+const DRIVE = {
+  on: false, camAuto: (typeof window === 'undefined' ? '1' : localStorage.getItem('t98:driveCam') ?? '1') === '1', watch: null, fix: null, head: null, hold: 0, camI: -1, camT: 0, lastEase: 0, autoKm0: null,
+  slow: {}, hazT: 0, hazard: null, lock: null, marker: null, iv: null,
+  AHEAD_M: 3000,     // cameras up to this far ahead
+  CONE: 70,          // ... and within this many degrees of your heading (stopped / no heading: nearest any way)
+  SWITCH: 0.7,       // a new camera must score this much better than the shown one to replace it
+  CAM_HOLD: 15e3,    // ms: at least this long on one camera
+  HOLD_MS: 20e3,     // ms: after you pan / zoom the map yourself, follow pauses this long (or press Recenter)
+  HAZ_M: 2500, HAZ_CARS: 6,
+};
+
+// ---- pure helpers (node-tested in drivetest.js) ----
+const D2R = Math.PI / 180;
+function geoDist(lo1, la1, lo2, la2) {   // m, flat-earth (fine over a few km)
+  const k = Math.cos(((la1 + la2) / 2) * D2R);
+  return Math.hypot((lo2 - lo1) * 111320 * k, (la2 - la1) * 110574);
+}
+function geoBearing(lo1, la1, lo2, la2) {   // deg, 0 = north, clockwise
+  const k = Math.cos(((la1 + la2) / 2) * D2R);
+  return (Math.atan2((lo2 - lo1) * k, la2 - la1) / D2R + 360) % 360;
+}
+const angDiff = (a, b) => Math.abs((((a - b) % 360) + 540) % 360 - 180);
+// score of camera [lon, lat, kind] for a driver at fix {lon, lat, head (deg | null)}: lower = better, Infinity = no.
+// Live video (kind 2) beats a still photo; a camera straight ahead beats one off to the side.
+function camScore(cam, fix, P = DRIVE) {
+  const d = geoDist(fix.lon, fix.lat, cam[0], cam[1]);
+  if (d > P.AHEAD_M) return Infinity;
+  let off = 0;
+  if (fix.head !== null && d > 60) {   // right under you counts either way
+    off = angDiff(geoBearing(fix.lon, fix.lat, cam[0], cam[1]), fix.head);
+    if (off > P.CONE) return Infinity;
+  }
+  return d * (cam[2] === 2 ? 1 : 1.6) * (1 + off / 90);
+}
+// which camera to show: best-scoring one; keep the current one unless it dropped out or a new one is clearly better
+function pickCam(cams, fix, cur, P = DRIVE, ok = () => true) {
+  let bi = -1, bs = Infinity;
+  for (let i = 0; i < cams.length; i++) {
+    if (Math.abs(cams[i][1] - fix.lat) > 0.03 || !ok(i)) continue;   // ~3.3 km: skip the far ones quickly
+    const s = camScore(cams[i], fix, P);
+    if (s < bs) { bs = s; bi = i; }
+  }
+  if (cur >= 0 && cur < cams.length) {
+    const cs = camScore(cams[cur], fix, P);
+    if (cs < Infinity && !(bs < P.SWITCH * cs)) return cur;
+  }
+  return bi;
+}
+// zoom for a speed (m/s): close in town, wider on the freeway so more road ahead is on screen
+const driveZoom = (v) => Math.max(14.8, Math.min(16.8, 16.8 - Math.log2(1 + (v || 0) / 6)));
+
+if (typeof window !== 'undefined') window.DRIVE = DRIVE;   // map.html checks window.DRIVE (a const isn't a window property)
+if (typeof module !== 'undefined') module.exports = { DRIVE, geoDist, geoBearing, angDiff, camScore, pickCam, driveZoom };
+
+// ---- browser ----
+if (typeof window !== 'undefined') {
+  const $d = (id) => document.getElementById(id);
+  const metric = !/^en-(US|GB|LR|MM)/.test(navigator.language || 'en-US');   // mph in the US (and UK roads)
+  const fmtV = (v) => (metric ? `${Math.round(v * 3.6)} km/h` : `${Math.round(v * 2.237)} mph`);
+  const fmtD = (m) => (metric ? (m < 1000 ? `${Math.round(m / 50) * 50} m` : `${(m / 1000).toFixed(1)} km`) : `${(m / 1609).toFixed(1)} mi`);
+
+  const bar = document.createElement('div');
+  bar.id = 'driveBar'; bar.hidden = true;
+  bar.style.cssText = 'position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:60;max-width:96vw;background:#c0c0c0;border:2px outset #fff;'
+    + 'padding:3px 6px;font:12px/1.35 "MS Sans Serif",Tahoma,sans-serif;display:flex;gap:6px;align-items:center;box-shadow:1px 1px 0 #000';
+  bar.innerHTML = '<span id="drvTxt" style="white-space:normal"></span><button id="drvRe" style="min-width:0;padding:2px 8px" hidden>Recenter</button>'
+    + '<button id="drvStop" style="min-width:0;padding:2px 8px">Stop</button>';
+  document.body.appendChild(bar);
+
+  function driveMsg() {
+    const f = DRIVE.fix, parts = [];
+    if (!f) parts.push('<b>Drive mode</b> - waiting for GPS...');
+    else {
+      parts.push(`<b>Drive</b> ${fmtV(f.v || 0)}`);
+      const hz = DRIVE.hazard;
+      parts.push(hz ? `<span style="color:#a00000"><b>Slow ahead</b> ${fmtD(hz.d)}${hz.name ? ' on ' + esc(hz.name) : ''} (sim: ${hz.n} cars backed up)</span>`
+        : (S && A ? 'Sim: no backups ahead' : 'Loading roads ahead...'));
+      if (!DRIVE.camAuto) parts.push('Auto camera off');
+      else if (DRIVE.camI >= 0 && CAMS && CAMS[DRIVE.camI]) parts.push(`Cam ${fmtD(geoDist(f.lon, f.lat, CAMS[DRIVE.camI][0], CAMS[DRIVE.camI][1]))} ahead`);
+      else if (CAMS) parts.push('No camera ahead');
+    }
+    $d('drvTxt').innerHTML = parts.join(' &middot; ');   // only numbers + esc()'d OSM names go in
+    $d('drvRe').hidden = !(Date.now() < DRIVE.hold);
+  }
+
+  function marker() {
+    if (DRIVE.marker) return DRIVE.marker;
+    const el = document.createElement('div');
+    el.style.cssText = 'width:26px;height:26px;pointer-events:none';
+    el.innerHTML = '<svg viewBox="0 0 26 26" width="26" height="26"><path d="M13 1 L19 11 L7 11 Z" fill="#1a73e8" stroke="#fff" stroke-width="1.5" id="drvArrow"/>'
+      + '<circle cx="13" cy="15" r="7" fill="#1a73e8" stroke="#fff" stroke-width="2.5"/></svg>';
+    DRIVE.marker = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' });
+    return DRIVE.marker;
+  }
+
+  function follow(force) {
+    const f = DRIVE.fix;
+    if (!f || (!force && Date.now() < DRIVE.hold)) return;
+    const h = map.getCanvas().clientHeight, now = Date.now();
+    DRIVE.lastEase = now;
+    DRIVE.easing = true;
+    // and never so far out that the view is over the auto-load size (then nothing would load)
+    const side = Math.max(map.getCanvas().clientWidth, h), km = (AUTO.km || 3) * 0.85;
+    const zMin = Math.log2((40075016 * Math.cos(f.lat * D2R) * side) / (512 * km * 1000));
+    map.easeTo({ center: [f.lon, f.lat], zoom: Math.max(driveZoom(f.v), zMin), pitch: 50, bearing: f.head ?? map.getBearing(),
+      offset: [0, h * 0.28], duration: force ? 800 : 950, easing: (t) => t });
+    map.once('moveend', () => { DRIVE.easing = false; });
+  }
+
+  function onFix(p) {
+    const c = p.coords, prev = DRIVE.fix;
+    let head = c.heading != null && !isNaN(c.heading) && (c.speed || 0) > 2 ? c.heading : null;
+    // some phones give no heading: take it from where we were 15+ m ago (one 1-s GPS step is under 15 m below ~34 mph)
+    const an = DRIVE.anchor, moved = an ? geoDist(an.lon, an.lat, c.longitude, c.latitude) : 0;
+    if (head === null && an && moved > 15) head = geoBearing(an.lon, an.lat, c.longitude, c.latitude);
+    if (!an || moved > 15) DRIVE.anchor = { lon: c.longitude, lat: c.latitude, t: p.timestamp };
+    if (head === null && prev && moved <= 15 && (an && (p.timestamp - an.t) < 6000)) head = prev.head;   // keep the last one while still rolling
+    let v = c.speed;
+    if (v == null && an && moved > 15) v = moved / Math.max(0.5, (p.timestamp - an.t) / 1000);
+    else if (v == null && prev) v = an && (p.timestamp - an.t) < 6000 ? prev.v : 0;
+    DRIVE.fix = { lon: c.longitude, lat: c.latitude, head, v: v || 0, acc: c.accuracy, t: p.timestamp };
+    const m = marker().setLngLat([c.longitude, c.latitude]);
+    if (!m._map) m.addTo(map);
+    m.setRotation(head ?? 0); $d('drvArrow').style.display = head === null ? 'none' : '';
+    follow(false);
+    camTick();
+    driveMsg();
+  }
+  function onErr(e) {
+    const why = e.code === 1 ? 'location permission was denied (allow it for this site in the browser settings)'
+      : e.code === 2 ? 'no GPS position available' : 'GPS timed out - still trying';
+    $d('drvTxt').innerHTML = '<b>Drive mode</b> - ' + why;
+    if (e.code === 1) driveStop();
+  }
+
+  // nearest camera ahead -> the camera window. Only cameras inside the simulated area (or about to be): opening one
+  // outside it would load a second area and fight the auto-load around the road ahead.
+  function camTick() {
+    const f = DRIVE.fix;
+    if (!f || !CAMS || !DRIVE.camAuto || !$d('vCams').checked) return;
+    if (typeof tw !== 'undefined' && (tw.help || tw.move || tw.adj || tw.calib)) return;   // the user is working on the camera: leave it
+    const inArea = (i) => !A || !A.base || typeof camInArea !== 'function' || camInArea({ lon: CAMS[i][0], lat: CAMS[i][1] });
+    const cur = Date.now() - DRIVE.camT < DRIVE.CAM_HOLD && DRIVE.camI >= 0 ? DRIVE.camI : -1;
+    const keep = cur >= 0 ? pickCam(CAMS, f, cur, { ...DRIVE, SWITCH: 0 }, inArea) : -1;   // hold time: keep it unless it dropped out
+    const i = keep >= 0 ? keep : pickCam(CAMS, f, DRIVE.camI, DRIVE, inArea);
+    if (i === DRIVE.camI || i < 0) {
+      if (i < 0 && DRIVE.camI >= 0 && camScore(CAMS[DRIVE.camI], f) === Infinity) { DRIVE.camI = -1; closeCam(); }   // it's behind you now: no stale feed
+      return;
+    }
+    DRIVE.camI = i; DRIVE.camT = Date.now();
+    openCamAt(i);
+  }
+
+  // where does the sim have traffic backing up on your side of the road, ahead of you? Per road piece, a ~40 s running
+  // count of cars going under a third of the limit, the same way you are going. Red lights make short queues that
+  // come and go; a backup that stays shows as a high count.
+  function hazardTick() {
+    const f = DRIVE.fix;
+    if (!f || f.head === null || !S || !A || !A.proj) { DRIVE.hazard = null; return; }
+    const P = A.proj, ux = (f.lon - P.lon0) * P.kx, uy = (f.lat - P.lat0) * P.ky;
+    const hx = Math.sin(f.head * D2R), hy = Math.cos(f.head * D2R), now = {};
+    for (const c of S.cars) {
+      const id = c.route[c.ri], e = S.net.edges[id];
+      if (!e) continue;
+      const q = edgePoint(e, Math.min(c.s, e.len));
+      if (Math.cos(q.th) * hx + Math.sin(q.th) * hy < 0.7) continue;   // not going your way
+      const dx = q.x - ux, dy = q.y - uy, along = dx * hx + dy * hy, side = Math.abs(dx * hy - dy * hx);
+      if (along < 30 || along > DRIVE.HAZ_M || side > 120 + along * 0.15) continue;
+      const slow = c.v < 0.33 * (e.vmax || S.p.vmax);
+      const r = (now[id] ||= { n: 0, d: Infinity });
+      if (slow) { r.n++; r.d = Math.min(r.d, along); }
+    }
+    const A2 = 0.05;   // sampled every 2 s -> ~40 s memory
+    for (const id in DRIVE.slow) if (!now[id]) { DRIVE.slow[id].n *= 1 - A2; if (DRIVE.slow[id].n < 0.1) delete DRIVE.slow[id]; }
+    let best = null;
+    for (const id in now) {
+      const r = (DRIVE.slow[id] ||= { n: 0, d: now[id].d });
+      r.n = r.n * (1 - A2) + now[id].n * A2; if (now[id].d < Infinity) r.d = now[id].d;
+      if (r.n >= DRIVE.HAZ_CARS && r.d < Infinity && (!best || r.d < best.d)) best = { d: r.d, n: Math.round(r.n), name: S.net.edges[id].name || '' };
+    }
+    DRIVE.hazard = best;
+  }
+
+  async function driveStart() {
+    if (!('geolocation' in navigator)) return winMsg('Drive mode', 'This browser has no GPS / location support.');
+    if (!window.isSecureContext) return winMsg('Drive mode', 'Browsers only give your location to secure pages. Open Traffic98 from its https:// address (the phone link) or from localhost.');
+    if (!localStorage.getItem('t98:driveOk')) {
+      winMsg('Drive mode', `The map follows your GPS, simulates the roads ahead and shows the nearest live traffic camera ahead.<br><br>
+        <b>For passengers, or a phone in a mount glanced at like a nav app.</b> Don't watch camera video while driving.<br><br>
+        Your location stays on this phone: it is only used to move the map (nothing is sent or saved).`);
+      localStorage.setItem('t98:driveOk', '1');
+    }
+    DRIVE.on = true; DRIVE.fix = null; DRIVE.anchor = null; DRIVE.hold = 0; DRIVE.camI = -1; DRIVE.slow = {}; DRIVE.hazard = null;
+    if (!AUTO.km) { DRIVE.autoKm0 = 0; AUTO.km = 3; }   // drive mode needs auto-load (not saved: back to Off on Stop)
+    if (!$d('vCams').checked) { $d('vCams').checked = true; $d('vCams').onchange(); }
+    if (typeof PHONE === 'function' && PHONE() && !$d('ctlBody').hidden) $d('minCtl').click();   // phone: the map needs the screen
+    bar.hidden = false; driveMsg();
+    DRIVE.watch = navigator.geolocation.watchPosition(onFix, onErr, { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 });
+    DRIVE.iv = setInterval(() => { hazardTick(); autoCheck(); driveMsg(); }, 2000);   // map moveend debounce never settles while following
+    try { DRIVE.lock = navigator.wakeLock ? await navigator.wakeLock.request('screen') : null; } catch (e) { DRIVE.lock = null; }
+  }
+  function driveStop() {
+    DRIVE.on = false;
+    if (DRIVE.watch !== null) navigator.geolocation.clearWatch(DRIVE.watch);
+    DRIVE.watch = null; clearInterval(DRIVE.iv);
+    if (DRIVE.autoKm0 !== null) { AUTO.km = DRIVE.autoKm0; DRIVE.autoKm0 = null; }
+    if (DRIVE.marker) DRIVE.marker.remove();
+    if (DRIVE.lock) { DRIVE.lock.release().catch(() => {}); DRIVE.lock = null; }
+    bar.hidden = true;
+  }
+  window.driveToggle = () => (DRIVE.on ? driveStop() : driveStart());
+  // View menu: auto-show the nearest camera ahead. Needs your GPS, so switching it on also starts drive mode.
+  window.driveCamToggle = () => {
+    DRIVE.camAuto = !DRIVE.camAuto; localStorage.setItem('t98:driveCam', DRIVE.camAuto ? '1' : '0');
+    if (DRIVE.camAuto && !DRIVE.on) return driveStart();
+    if (DRIVE.camAuto) { DRIVE.camI = -1; camTick(); }
+    driveMsg();
+  };
+  $d('drvStop').onclick = driveStop;
+  $d('drvRe').onclick = () => { DRIVE.hold = 0; follow(true); driveMsg(); };
+  document.addEventListener('visibilitychange', async () => {   // the wake lock drops when the tab is hidden
+    if (DRIVE.on && document.visibilityState === 'visible' && navigator.wakeLock) try { DRIVE.lock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  });
+  // you moved the map yourself (finger / mouse, not our follow): pause following, offer Recenter
+  for (const ev of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'])
+    map.on(ev, (e) => { if (DRIVE.on && e.originalEvent) { DRIVE.hold = Date.now() + DRIVE.HOLD_MS; driveMsg(); } });
+}

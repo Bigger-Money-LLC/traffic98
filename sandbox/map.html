@@ -245,6 +245,7 @@
 <script>DRIVE_SIDE = localStorage.getItem('t98:side') || 'auto';</script>
 <script src="osm.js"></script>
 <script src="tod.js"></script>
+<script src="drive.js" defer></script>
 <script src="twin.js"></script>
 <script src="autocal.js"></script>
 <script src="linecal.js"></script>
@@ -561,7 +562,7 @@ function showCam(c) {
       hls.loadSource(c.streamUrl); hls.attachMedia(v);
     } else { v.onerror = () => broken('video error'); v.src = c.streamUrl; }
   }
-  map.flyTo({ center: [c.lon, c.lat], zoom: Math.max(map.getZoom(), 15), duration: 1200 });
+  if (!(window.DRIVE && DRIVE.on)) map.flyTo({ center: [c.lon, c.lat], zoom: Math.max(map.getZoom(), 15), duration: 1200 });   // driving: the map follows you
 }
 // ---------- worldwide camera layer (serve.js /cams; positions only, details fetched on click) ----------
 let CAMV = null;
@@ -644,7 +645,7 @@ async function openCamAt(i) {
     if (!r.ok) throw new Error(await r.text());
     const c = await r.json();
     showCam({ name: c.n || c.src + ' camera', streamUrl: c.v, img: c.im, lon: c.lo, lat: c.la, credit: `Source: ${c.src}.` });
-    if (map.getZoom() < 15) map.jumpTo({ zoom: 15 });
+    if (map.getZoom() < 15 && !(window.DRIVE && DRIVE.on)) map.jumpTo({ zoom: 15 });
   } catch (e) { $('camS').textContent = 'Could not load this camera: ' + e.message; }
 }
 function closeCam() { if (window.twinCloseCam) twinCloseCam(); if (hls) { hls.destroy(); hls = null; } clearInterval(camTimer); $('camI').removeAttribute('src');
@@ -1272,6 +1273,7 @@ const MENUS = {
   file: () => [
     ['Find an address...', () => $('q').focus(), 'Ctrl+F'],
     ['Simulate this view', () => $('here').click()],
+    ['Drive mode: follow my GPS', () => window.driveToggle && driveToggle(), '', !window.driveToggle, !!(window.DRIVE && DRIVE.on)],
     ['Back to Rosslyn (Arlington)', async () => { await mapReady; loadArea(T98_SAMPLE); const [s, w, n, e] = T98_SAMPLE.bbox; map.fitBounds([[w, s], [e, n]], { duration: 1200 }); }],
     '-',
     ['Open road edits...', () => $('editsFile').click()],
@@ -1299,6 +1301,7 @@ const MENUS = {
     ['Project all cams in view', () => tog('vProjAll'), '', false, $('vProjAll').checked],
     '-',
     ['Nearest camera', nearestCam, '', !CAMS],
+    ['Auto-show nearest camera ahead (GPS)', () => window.driveCamToggle && driveCamToggle(), '', !window.driveCamToggle, !!(window.DRIVE && DRIVE.on && DRIVE.camAuto)],
     ['Diagnose window', () => { $('diag').hidden = !$('diag').hidden; $('diagBody').hidden = false; }, '', false, !$('diag').hidden],
     '-',
     ['Face north', () => map.easeTo({ bearing: 0, duration: 700 }), 'N'],
@@ -1326,6 +1329,7 @@ const MENUS = {
       <b>Compass</b> (bottom right): red needle points north; click it to face north.<br>
       <b>Keys:</b> Space = run/pause, N = face north, + / - = traffic, Ctrl+F = find address, Ctrl+Z = undo edit, Alt+letter = menus.<br>
       <b>Cameras:</b> yellow = live video, white = still photo; a numbered circle is a group, click to zoom in. View &gt; Nearest camera jumps to the closest one.<br>
+      <b>Drive mode</b> (File or View menu): the map follows your phone's GPS heading-up, simulates the roads ahead of you and keeps the nearest live camera ahead open (View &gt; Auto-show nearest camera ahead turns that part on/off); the top bar shows your speed and where the sim has traffic backing up ahead. Move the map to look around, Recenter to follow again. Passengers / glance only: don't watch video while driving.<br>
       <b>Edit roads:</b> click a junction to change its signal or close an approach, then Test fix.`)],
     ['About Traffic98', () => winMsg('About Traffic98', `<b>Traffic98</b> - a traffic simulator on real streets.<br><br>
       Roads, lanes and buildings: &copy; OpenStreetMap contributors. Address search: OSM Nominatim.<br>

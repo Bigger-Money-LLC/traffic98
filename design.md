@@ -561,6 +561,18 @@ Justin: operator spots a jam, changes the road, sees if it's fixed. Built on the
 - **Test:** on the known-broken test networks (11j), apply the textbook fix, confirm the sim shows the improvement and
   the size is plausible vs HCM.
 
+## 11l. Rush-hour direction (tod.js) and Drive mode (drive.js)
+- **Rush direction:** 6-10 am trips lean toward the nearest big-city downtown (CITIES list, <=60 km), 3-7 pm away
+  (full 7-9 / 4-6). Leans entry weights, inside trip starts and junction turn choice; fades inside 1.5 km of
+  downtown. Picker: Now / fixed hour (sim clock) / Off. Gate `node todtest.js`.
+- **Drive mode** (File > Drive mode; View > Auto-show nearest camera ahead, separate on/off, starts drive mode):
+  watchPosition GPS, map follows heading-up (pitch 50, you low on screen, zoom out with speed, never wider than the
+  auto-load size), so auto-load simulates the road AHEAD. Heading from GPS course, else from the point 15+ m back.
+  Camera: best live cam within 3 km and 70 deg of heading (photo x1.6 penalty), 15 s hold, switch only if 30%
+  better, closed when it falls behind; only cams inside the sim area. Drive bar: speed, nearest sim backup ahead
+  (>=6 cars under 1/3 the limit on your-direction roads, ~40 s memory), camera distance. Panning pauses follow
+  20 s (Recenter). Screen wake lock. Passenger / glance use. Gate `node drivetest.js`.
+  Known limit: each auto-load restarts the sim (roads pre-filled), about every 30-60 s at speed.
 ## 12. Later (scale-up, not now)
 - Network: OSM via Overpass → lane-level graph (lanes, turn:lanes, signals, speed, oneway, RTOR bans).
 - Demand: global pipeline 11g (population grid + places → gravity/radiation → assignment); local OD/counts
