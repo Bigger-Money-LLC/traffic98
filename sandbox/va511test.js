@@ -26,7 +26,19 @@ ok(!by.c.allLanes && by.c.direction === 'eastbound' && /shoulder/.test(by.c.lane
 ok(!by.d.allLanes && by.d.vehicleImpact === 'some-lanes-closed', 'lane closures -> partial');
 ok(by.w1 && !by.w1.allLanes && by.w1.kind === 'work zone', 'work zone never auto-full (permit window, often nightly)');
 ok(V.vaTouches([38.835, -77.09, 38.87, -77.045]) && !V.vaTouches([39.6, -76.8, 39.7, -76.7]), 'Virginia box');
+const X = (id, dir, cnt, masks, types = []) => `<local:incidentDescription><im:senderIncidentID>${id}</im:senderIncidentID><status>confirmed report</status><latitude>38850000</latitude><longitude>-77100000</longitude><affectedLane>${masks.map((m) => `<im:lanesAffected>${m}</im:lanesAffected>`).join('')}<im:laneCnt>${cnt}</im:laneCnt><im:types>${types.map((t) => `<im:type>${t}</im:type>`).join('')}</im:types><im:location>${dir}</im:location><im:condition>closed</im:condition></affectedLane></local:incidentDescription>`;
+const sr = V.srLanes('<x>' + X('c', 'east', 3, ['0003']) + X('d', 'north', 2, ['0001', '0002']) + X('b', 'west', 1, ['c001'], ['through lanes']) + X('a', 'north', 2, ['8000'], ['left shoulder']) + '</x>');
+ok(sr.c.dirs.east.closed === 2 && !sr.c.dirs.east.full && sr.d.dirs.north.full && sr.b.dirs.west.full && sr.a.dirs.north.closed === 0, 'SmarterRoads lane masks: 2/3 partial, 1|2 of 2 full, through lanes full, shoulder bit not a lane');
+const ap = Object.fromEntries(V.srApply(ev, sr).map((e) => [e.id, e]));
+ok(!ap.a.allLanes && ap.a.laneSource === 'smarterroads', 'SmarterRoads overrides sentence (a: shoulder only -> not full)');
+ok(ap.c.vehicleImpact === 'some-lanes-closed' && /2\/3/.test(ap.c.laneNote) && ap.d.allLanes && ap.d.direction === 'northbound', 'partial + full from lane data');
+ok(ap.b.allLanes && ap.b.direction === 'westbound', 'SR west-only beats sentence both-ways');
 (async () => {
+  const fs = require('fs'), os = require('os'), kp = require('path').join(os.homedir(), '.config/traffic98/smarterroads.key');
+  if (process.env.LIVE && fs.existsSync(kp)) {
+    const s = await V.srFetch(fetch, fs.readFileSync(kp, 'utf8').trim());
+    ok(Object.keys(s).length > 0, `live SmarterRoads incidents: ${Object.keys(s).length} ` + Object.entries(s).map(([k, v]) => k + ' ' + JSON.stringify(v.dirs)).join(' | ').slice(0, 500));
+  }
   if (process.env.LIVE) {
     const r = await V.va511Fetch(fetch);
     const n = Object.fromEntries(Object.entries(r.cols).map(([k, v]) => [k, v.features.length]));

@@ -27,6 +27,52 @@ function laneInfo(msg) {
   return { closed, alternating, note };
 }
 
+// SmarterRoads (VDOT's keyed data portal) incident TMDD XML -> { id: { lat, lon, dirs: { north: { cnt, closed, full, types } } } }
+// im:lanesAffected is a hex 16-bit mask: low bits = travel lanes from the left, 0x8000 = left shoulder, 0x4000 = right shoulder.
+const SR_INC = 'https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/incidentFiltered/incidentFilteredTMDD/current/incidentFiltered_tmdd.xml';
+function srLanes(xml) {
+  const out = {}, tag = (s, t) => { const m = new RegExp('<' + t + '>([^<]*)<').exec(s); return m ? m[1].trim() : null; };
+  for (const inc of String(xml).split('<local:incidentDescription>').slice(1)) {
+    const id = tag(inc, 'im:senderIncidentID'); if (!id) continue;
+    if (/<status>event cleared</.test(inc)) { out[id] = { cleared: true, dirs: {} }; continue; }
+    const r = out[id] = { lat: +tag(inc, 'latitude') / 1e6, lon: +tag(inc, 'longitude') / 1e6, dirs: {} };
+    for (const al of inc.split('<affectedLane>').slice(1)) {
+      const body = al.split('</affectedLane>')[0];
+      const dir = tag(body, 'im:location'), cnt = +tag(body, 'im:laneCnt') || 0;
+      if (!dir || tag(body, 'im:condition') !== 'closed') continue;
+      let mask = 0; for (const m of body.matchAll(/<im:lanesAffected>([0-9a-fA-F]+)</g)) mask |= parseInt(m[1], 16);
+      const types = [...body.matchAll(/<im:type>([^<]*)</g)].map((m) => m[1]);
+      let closed = 0; for (let b = 0; b < 14; b++) if (mask & (1 << b)) closed++;
+      const full = types.includes('through lanes') || (cnt > 0 && closed >= cnt);
+      const d = r.dirs[dir] || (r.dirs[dir] = { cnt: 0, closed: 0, full: false, types: [] });
+      d.cnt = Math.max(d.cnt, cnt); d.closed = Math.max(d.closed, closed); d.full = d.full || full;
+      for (const t of types) if (!d.types.includes(t)) d.types.push(t);
+    }
+  }
+  return out;
+}
+// overwrite the sentence-guessed lane fields with VDOT's structured lane data where SmarterRoads has the incident
+function srApply(events, sr) {
+  if (!sr) return events;
+  return events.filter((e) => !(sr[e.id] && sr[e.id].cleared)).map((e) => {
+    const r = sr[e.id]; if (!r || e.kind === 'work zone') return e;
+    // an all-zero mask with no lane types carries no information (VDOT often leaves it blank) - keep the 511 sentence
+    const dirs = Object.entries(r.dirs).filter(([, d]) => d.full || d.closed || d.types.length);
+    if (!dirs.length) return e;
+    const full = dirs.filter(([, d]) => d.full).map(([k]) => k);
+    const part = dirs.filter(([, d]) => !d.full && (d.closed || d.types.length));
+    return { ...e, laneSource: 'smarterroads', allLanes: full.length > 0,
+      direction: full.length === 1 ? full[0] + 'bound' : full.length ? null : e.direction,
+      vehicleImpact: full.length ? 'all-lanes-closed' : part.length ? 'some-lanes-closed' : e.vehicleImpact,
+      laneNote: dirs.map(([k, d]) => `${k}: ${d.full ? 'all lanes closed' : d.closed ? d.closed + '/' + (d.cnt || '?') + ' lanes closed' : d.types.join(', ') + ' closed'}`).join('; ') };
+  });
+}
+async function srFetch(fetchFn, key) {
+  const r = await fetchFn(SR_INC + '?token=' + encodeURIComponent(key), { signal: AbortSignal.timeout(30e3) });
+  if (!r.ok) throw new Error('SmarterRoads HTTP ' + r.status);
+  return srLanes(await r.text());
+}
+
 function va511Events(cols, bbox, now = Date.now()) {
   const out = [], seen = new Set(), [s, w, n, e] = bbox, pad = 0.003;
   for (const [layer, kind] of Object.entries(VA511_LAYERS)) {
@@ -73,4 +119,4 @@ async function va511Fetch(fetchFn) {
   return { cols, errors };
 }
 
-if (typeof module !== 'undefined') module.exports = { va511Events, va511Fetch, vaTouches, laneInfo, routeDir, VA511_LAYERS };
+if (typeof module !== 'undefined') module.exports = { srLanes, srApply, srFetch, va511Events, va511Fetch, vaTouches, laneInfo, routeDir, VA511_LAYERS };

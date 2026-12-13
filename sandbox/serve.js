@@ -12,6 +12,8 @@ const crypto = require('crypto');
 const CAMS = require('./cams.js');
 const VA = require('./va511.js');
 let VA_C = null;   // VA 511 layers, cached 60 s
+// SmarterRoads key: env SMARTERROADS_KEY or ~/.config/traffic98/smarterroads.key (never in the repo)
+const SR_KEY = process.env.SMARTERROADS_KEY || (() => { try { return require('fs').readFileSync(require('path').join(require('os').homedir(), '.config/traffic98/smarterroads.key'), 'utf8').trim(); } catch { return ''; } })();
 
 const PORT = +process.env.PORT || 8098, ROOT = __dirname;
 const CHART = 'https://chartexp1.sha.maryland.gov/CHARTExportClientService/';
@@ -43,8 +45,11 @@ async function live(bbox) {
   let va = [];
   if (VA.vaTouches(bbox)) {
     try {
-      if (!VA_C || Date.now() - VA_C.t > TTL) VA_C = { t: Date.now(), ...(await VA.va511Fetch(fetch)) };
-      errors.push(...VA_C.errors); va = VA.va511Events(VA_C.cols, bbox);
+      if (!VA_C || Date.now() - VA_C.t > TTL) {
+        VA_C = { t: Date.now(), ...(await VA.va511Fetch(fetch)), sr: null };
+        if (SR_KEY) try { VA_C.sr = await VA.srFetch(fetch, SR_KEY); } catch (e) { VA_C.errors.push('SmarterRoads: ' + (e.message || e)); }
+      }
+      errors.push(...VA_C.errors); va = VA.srApply(VA.va511Events(VA_C.cols, bbox), VA_C.sr);
     } catch (e) { errors.push('VA 511: ' + (e.message || e)); }
   }
   const o = NZ.normalizeAll({ wzdx: raw.wzdx, events: raw.events, closures: raw.closures, cameras: raw.cameras, speeds: raw.speeds, dcCameras: null },
@@ -55,7 +60,7 @@ async function live(bbox) {
   const cameras = o.cameras.filter((c) => c.streamUrl && km(c) < 5).sort((a, b) => km(a) - km(b)).slice(0, 6)
     .map((c) => ({ ...c, km: +km(c).toFixed(2) }));
   return { events: va.concat(o.events.filter(near)), speeds: o.speedObs.filter(near), cameras, errors, fetched: new Date().toISOString(),
-    source: (va.length || VA.vaTouches(bbox) ? 'VDOT Virginia 511, ' : '') + 'Maryland DOT SHA - CHART / MDOT WZDx' };
+    source: (va.length || VA.vaTouches(bbox) ? (SR_KEY ? 'VDOT 511 + SmarterRoads lanes, ' : 'VDOT Virginia 511, ') : '') + 'Maryland DOT SHA - CHART / MDOT WZDx' };
 }
 
 const OSM_HOSTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
