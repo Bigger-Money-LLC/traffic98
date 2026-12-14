@@ -96,6 +96,9 @@ let LANE = null;   // /lanestatus cache
 // and the server keeps serving. Before this, one 'write EOF' from snap.py's stdin killed Traffic98 for every window.
 process.on('uncaughtException', (e) => console.error(new Date().toISOString(), 'kept running after:', e && e.stack || e));
 process.on('unhandledRejection', (e) => console.error(new Date().toISOString(), 'kept running after:', e && e.stack || e));
+// Snap's python: $PYTHON, else the project venv that has numpy + onnxruntime (onnxruntime has no wheel for every new
+// python yet, and whatever 'python' is first on PATH may lack them), else plain 'python'.
+const SNAP_PY = process.env.PYTHON || ['../local-work/.dvenv/Scripts/python.exe', '../local-work/.dvenv/bin/python'].map((q) => path.join(ROOT, q)).find((q) => fs.existsSync(q)) || 'python';
 let snapQ = Promise.resolve();   // Snap runs one at a time: each is a heavy python + model load (RAM/CPU)
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
@@ -218,7 +221,7 @@ if (u.pathname === '/snap' && req.method === 'POST') {
   const chunks = []; let n = 0;
   for await (const c of req) { n += c.length; if (n > 40e6) { res.writeHead(413); return res.end('too big'); } chunks.push(c); }
   const out = await (snapQ = snapQ.catch(() => {}).then(() => new Promise((ok) => {
-    const py = require('child_process').spawn(process.env.PYTHON || 'python', [path.join(ROOT, 'snap.py')], { windowsHide: true });
+    const py = require('child_process').spawn(SNAP_PY, [path.join(ROOT, 'snap.py')], { windowsHide: true });
     let so = '', se = ''; py.stdout.on('data', (d) => (so += d)); py.stderr.on('data', (d) => (se += d));
     const kill = setTimeout(() => py.kill(), 180e3);
     py.on('error', (e) => { clearTimeout(kill); ok(JSON.stringify({ ok: false, error: 'python not found: ' + e.message })); });

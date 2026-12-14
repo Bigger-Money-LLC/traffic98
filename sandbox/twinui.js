@@ -63,7 +63,7 @@ document.querySelector('#cam .window-body').insertAdjacentHTML('beforeend', `
     <div class="row"><label for="twAdjR">Roll</label><input type="range" id="twAdjR" min="-30" max="30" step="0.1" style="flex:1"><span class="note" id="twAdjRv" style="width:56px">0&deg;</span></div>
     <div class="row"><label for="twAdjF">Zoom</label><input type="range" id="twAdjF" min="15" max="140" step="0.5" style="flex:1"><span class="note" id="twAdjFv" style="width:56px">45&deg;</span></div>
     <div class="row"><span class="note" id="twLockMsg" style="flex:1">Tip: click a spot in the video that already lines up to lock it. Sliders then pivot around it.</span><button id="twLockClr" disabled>Clear locks</button></div>
-    <div class="btns"><button id="twAdjSnap" title="Get it roughly right with the sliders, then Snap: matches the video against the aerial photo and locks the aim exactly (~10-40 s)">Snap</button><button id="twAdjSnapUndo" disabled title="Go back to the aim from before the last Snap">Undo snap</button><button id="twAdjAuto" title="Go back to the calibration the machine found">Back to auto</button><button id="twAdjDone">Done</button></div>
+    <div class="btns"><button id="twAdjMap" title="Turn and tilt the map until it looks like the video (right-drag), put what the middle of the video shows in the middle of the map and the video's bottom edge at the map's bottom edge, then click: sets Direction, Tilt and Zoom from the map">Match map view</button><button id="twAdjSnap" title="Get it roughly right with the sliders, then Snap: matches the video against the aerial photo and locks the aim exactly (~10-40 s)">Snap</button><button id="twAdjSnapUndo" disabled title="Go back to the aim from before the last Snap">Undo snap</button><button id="twAdjAuto" title="Go back to the calibration the machine found">Back to auto</button><button id="twAdjDone">Done</button></div>
     <p class="note" id="twSnapMsg"></p>
   </div>
   <div id="twCalBox" hidden>
@@ -102,6 +102,7 @@ MENUS.twedit = () => [
   '-',
   ['Adjust view...', () => $('twAdj').click(), '', $('twAdj').disabled],
   ['Move on map...', () => $('twMove').click(), '', $('twMove').disabled],
+  ['Match map view (tilt the map like the video first)', () => mapMatch(), '', !tw.cam],
   [tw.point ? 'Point where it looks (click the map...)' : 'Point where it looks...', () => pointOpen(!tw.point), '', !tw.camP],
   [tw.alts && tw.alts.cam === tw.cam ? `Try another direction (${tw.altI + 1} of ${tw.alts.list.length})` : 'Try another direction', () => useDirAlt(tw.altI + 1), '', !(tw.alts && tw.alts.cam === tw.cam)],
   ['Trim video...', () => $('twTrim').click(), '', false],
@@ -737,6 +738,32 @@ async function snapAim() {
   finally { snapBusy = false; $('twAdjSnap').disabled = false; }
 }
 $('twAdjSnap').onclick = snapAim;
+// ---------- Match map view: the user turns/tilts the MAP until it looks like the video, then the map camera -> aim.
+// Direction = map bearing (exact: road directions on screen don't depend on how high the viewer is). Tilt and zoom
+// come from where the map center and the map's bottom edge land on the ground, seen from the camera's own spot and
+// height (the map's virtual camera is much higher than a pole, so its pitch itself is not used).
+// Bench (calbench/mapbench.js, 55 cams, distances off +-20 %): tilt/zoom come out close; the result hinges on the heading
+// (within 5 deg: 4-5/9 land <= 20 px). Paint fit / Snap afterwards were coin flips (helped 24, hurt 23; Snap locked 1/23),
+// so no automatic refine here - the user nudges Direction.
+async function mapMatch() {
+  const c = tw.cam; if (!c) return;
+  if (!tw.camP) { await adjStart(); if (!tw.camP || tw.cam !== c) return; }
+  cancelAuto();   // a running auto-aim would overwrite the hand aim
+  const p = { ...tw.camP }, cvV = $('camV'), V = tw.view || { W: cvV.videoWidth || 320, H: cvV.videoHeight || 240 }, D = Math.PI / 180;
+  const yaw = (90 - map.getBearing()) * D, cv = map.getCanvas(), w = cv.clientWidth, h = cv.clientHeight;
+  const along = (ll) => { const g = toXYp(ll.lng, ll.lat); return (g.x - p.x) * Math.cos(yaw) + (g.y - p.y) * Math.sin(yaw); };
+  const dc = along(map.getCenter()), db = along(map.unproject([w / 2, h - 1]));
+  if (!(dc > 3)) return autoMsg('Match map view: first turn the map so it faces the way the camera looks, and put what the middle of the video shows in the middle of the map (ahead of the camera).');
+  const pitch = Math.atan2(p.h, dc);
+  let fov = 60;
+  if (db > 0.5 && db < dc * 0.95) fov = (2 * Math.atan((V.W / V.H) * Math.tan(Math.atan2(p.h, db) - pitch))) / D;   // map bottom = picture bottom
+  fov = Math.min(115, Math.max(5, fov));
+  Object.assign(p, { yaw, pitch, roll: 0, f: V.W / 2 / Math.tan((fov * D) / 2) });
+  const v = tw.views[tw.vi]; if (v) v.manual = true;
+  lockClear(); setCamModel(p, V.W, V.H, true); adjOpen(true); adjSync();
+  autoMsg(`Matched the map: compass ${Math.round(((90 - yaw / D) % 360 + 360) % 360)}\u00b0, tilt ${(pitch / D).toFixed(0)}\u00b0, zoom ${fov.toFixed(0)}\u00b0. Nudge Direction until the lines sit on the paint (1\u00b0 \u2248 6 px), then Done. Snap is optional.`);
+}
+$('twAdjMap').onclick = mapMatch;
 $('twAdjSnapUndo').onclick = () => {
   if (!snapPrev || !tw.camP) return;
   Object.assign(tw.camP, snapPrev); snapPrev = null; $('twAdjSnapUndo').disabled = true;
