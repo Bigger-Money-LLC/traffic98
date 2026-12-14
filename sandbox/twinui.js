@@ -62,6 +62,7 @@ document.querySelector('#cam .window-body').insertAdjacentHTML('beforeend', `
     <div class="row"><label for="twAdjP">Tilt / skew</label><input type="range" id="twAdjP" min="-10" max="80" step="0.1" style="flex:1"><span class="note" id="twAdjPv" style="width:56px">10&deg;</span></div>
     <div class="row"><label for="twAdjR">Roll</label><input type="range" id="twAdjR" min="-30" max="30" step="0.1" style="flex:1"><span class="note" id="twAdjRv" style="width:56px">0&deg;</span></div>
     <div class="row"><label for="twAdjF">Zoom</label><input type="range" id="twAdjF" min="15" max="140" step="0.5" style="flex:1"><span class="note" id="twAdjFv" style="width:56px">45&deg;</span></div>
+    <div class="row"><span class="note" id="twLockMsg" style="flex:1">Tip: click a spot in the video that already lines up to lock it. Sliders then pivot around it.</span><button id="twLockClr" disabled>Clear locks</button></div>
     <div class="btns"><button id="twAdjSnap" title="Get it roughly right with the sliders, then Snap: matches the video against the aerial photo and locks the aim exactly (~10-40 s)">Snap</button><button id="twAdjSnapUndo" disabled title="Go back to the aim from before the last Snap">Undo snap</button><button id="twAdjAuto" title="Go back to the calibration the machine found">Back to auto</button><button id="twAdjDone">Done</button></div>
     <p class="note" id="twSnapMsg"></p>
   </div>
@@ -147,6 +148,7 @@ function trimRect(s = tw) {   // the keep-shape in local ground meters: its boun
   return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys), P };
 }
 $('camV').addEventListener('click', (e) => {
+  if (tw.adj && !tw.calib) return lockAdd(e);
   if (!tw.calib) return;
   const r = vidRect(), u = (e.offsetX - r.ox) / r.k, v = (e.offsetY - r.oy) / r.k;
   tw.pend = [u, v];
@@ -217,6 +219,13 @@ function drawOverlay() {
     });
     if (tw.pend) { const [x, y] = P(...tw.pend); c.strokeStyle = '#f0f'; c.beginPath(); c.arc(x, y, 6, 0, 7); c.stroke(); }
   }
+  if (tw.adj && tw.locks && tw.locks.length && tw.camP) tw.locks.forEach((L, i) => {   // locked points: orange = where you clicked, cyan + = where the map spot lands now
+    const [x, y] = P(...L.img);
+    c.strokeStyle = '#ff8c00'; c.beginPath(); c.arc(x, y, 7, 0, 7); c.stroke();
+    c.fillStyle = '#ff8c00'; c.fillText('L' + (i + 1), x + 8, y - 8);
+    const q = camProj(tw.camP, tw.view.W, tw.view.H, L.g[0], L.g[1], 0);
+    if (q) { const [qx, qy] = P(q.u, q.v); c.strokeStyle = '#0ff'; c.beginPath(); c.moveTo(qx - 4, qy); c.lineTo(qx + 4, qy); c.moveTo(qx, qy - 4); c.lineTo(qx, qy + 4); c.stroke(); }
+  });
   if (tw.view && tw.view.cut > 0) { c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(0, 0, ov.width, r.oy + tw.view.cut * r.k); }
   for (const d of tw.dets) {
     const [x, y] = P(d.bx, d.by);
@@ -572,15 +581,17 @@ function adjSync() {   // sliders <- current pose
 }
 function adjOpen(on) {
   tw.adj = !!(on && tw.camP); $('twAdjBox').hidden = !tw.adj;
-  if (!tw.adj) return;
+  if (!tw.adj) { lockClear(); return; }
   helpOpen(false); moveOpen(false);
   if (tw.calib) { tw.calib = false; $('twCalBox').hidden = true; }
   adjSync();
 }
-function adjApply(save) {   // sliders -> pose -> live rebuild (coalesced to one per frame while dragging)
+function adjApply(save, key) {   // sliders -> pose -> live rebuild (coalesced to one per frame while dragging)
   const p = tw.camP, V = tw.view; if (!tw.adj || !p || !V) return;
   const v = tw.views[tw.vi]; if (v) v.manual = true;   // hand-set aim: machine re-aims never overwrite it
-  for (const k in ADJ) { const a = ADJ[k], v = +$(a.el).value; a.set(p, v, V); $(a.lab).textContent = a.fmt(v); }
+  if (key && tw.locks && tw.locks.length) {   // locked points: move only the dragged slider, re-solve the others around the locks
+    const a = ADJ[key]; a.set(p, +$(a.el).value, V); lockSolve(p, V, key); adjSync();
+  } else for (const k in ADJ) { const a = ADJ[k], v = +$(a.el).value; a.set(p, v, V); $(a.lab).textContent = a.fmt(v); }
   if (save) { setCamModel(p, V.W, V.H, true); const w = tw.views[tw.vi]; if (w) w.manual = true; saveViews(tw); return; }
   if (adjPend) return;
   adjPend = true;
@@ -609,9 +620,68 @@ $('twAdj').onclick = adjStart;
 $('twAdjDone').onclick = () => adjOpen(false);
 $('twAdjAuto').onclick = () => { if (!tw.autoP) return; const v = tw.views[tw.vi]; if (v) v.manual = false; setCamModel(tw.autoP, tw.view.W, tw.view.H); adjSync(); autoMsg('Back to the calibration the machine found.'); };
 for (const k in ADJ) {
-  $(ADJ[k].el).addEventListener('input', () => adjApply(false));
-  $(ADJ[k].el).addEventListener('change', () => adjApply(true));
+  $(ADJ[k].el).addEventListener('input', () => adjApply(false, k));
+  $(ADJ[k].el).addEventListener('change', () => adjApply(true, k));
 }
+
+// ---------- locked points: pin a spot that already lines up; the sliders then pivot around it ----------
+// A lock = video pixel + the ground spot it shows under the pose at click time. While locks exist, dragging one
+// slider re-solves a few others (least squares, staying as close as possible to where they were) so every locked
+// pixel keeps landing on its ground spot. The camera's listed position stays put except when Direction is
+// dragged: then the camera orbits the lock(s) (that is the only way a swing can keep them in place).
+const LOCK_FREE1 = { h: ['pitch', 'yaw'], fov: ['pitch', 'yaw'], roll: ['pitch', 'yaw'], pitch: ['h', 'yaw'], yaw: ['x', 'y'] };
+const LOCK_ALL = ['yaw', 'pitch', 'roll', 'f', 'h'];
+const LOCK_SIG = { yaw: 0.03, pitch: 0.03, roll: 0.03, f: 0, h: 1, x: 2, y: 2 };   // prior scale (rad / m; f: 3% of f)
+function lockClear() { tw.locks = []; lockMsg(); }
+function lockMsg() {
+  const n = (tw.locks || []).length; $('twLockClr').disabled = !n;
+  $('twLockMsg').textContent = !n ? 'Tip: click a spot in the video that already lines up to lock it. Sliders then pivot around it.'
+    : n === 1 ? 'Locked 1 spot (orange). Sliders now pivot around it. Lock a second spot once it lines up too.'
+    : 'Locked 2 spots. Each slider now only fixes what is still off. Clicking again replaces the oldest lock.';
+}
+function lockAdd(e) {
+  const p = tw.camP, V = tw.view; if (!p || !V) return;
+  const r = vidRect(), u = (e.offsetX - r.ox) / r.k, v = (e.offsetY - r.oy) / r.k;
+  if (u < 0 || v < 0 || u > V.W || v > V.H) return;
+  const g = camRay(p, V.W, V.H, u, v);
+  if (!g || g.r > 400) return autoMsg('That spot is at or above the horizon, so it cannot be locked. Pick a spot on the road.');
+  tw.locks = (tw.locks || []).concat([{ img: [u, v], g: [g.x, g.y] }]).slice(-2);
+  lockMsg();
+}
+function lockSolve(p, V, key) {
+  const L = tw.locks, free = L.length >= 2 ? LOCK_ALL.filter((k) => k !== (key === 'fov' ? 'f' : key)).concat(key === 'yaw' ? ['x', 'y'] : []) : LOCK_FREE1[key];
+  const p0 = { ...p }, sig = (k) => (k === 'f' ? 0.03 * p0.f : LOCK_SIG[k]);
+  const res = (q) => {
+    const out = [];
+    for (const l of L) { const z = camProj(q, V.W, V.H, l.g[0], l.g[1], 0); if (!z) { out.push(1e3, 1e3); continue; } out.push(z.u - l.img[0], z.v - l.img[1]); }
+    for (const k of free) out.push((0.02 * ((q[k] || 0) - (p0[k] || 0))) / sig(k));   // gentle pull: change the others as little as possible
+    return out;
+  };
+  const cost = (r) => r.reduce((s, x) => s + x * x, 0);
+  let q = { ...p }, r0 = res(q), c0 = cost(r0), lam = 1e-3;
+  for (let it = 0; it < 30 && c0 > 1e-6; it++) {
+    const J = free.map((k) => { const e = 1e-4 * sig(k) * 10, t = { ...q, [k]: (q[k] || 0) + e }; return res(t).map((x, i) => (x - r0[i]) / e); });
+    const n = free.length, A = free.map((_, i) => free.map((_, j) => J[i].reduce((s, x, m) => s + x * J[j][m], 0))), b = free.map((_, i) => -J[i].reduce((s, x, m) => s + x * r0[m], 0));
+    let ok = false;
+    for (let tries = 0; tries < 8 && !ok; tries++) {
+      const M = A.map((row, i) => row.map((x, j) => x + (i === j ? lam * (A[i][i] + 1e-9) : 0)).concat([b[i]]));
+      for (let i = 0; i < n; i++) {   // Gaussian elimination, partial pivot
+        let piv = i; for (let k = i + 1; k < n; k++) if (Math.abs(M[k][i]) > Math.abs(M[piv][i])) piv = k;
+        [M[i], M[piv]] = [M[piv], M[i]];
+        for (let k = i + 1; k < n; k++) { const f = M[k][i] / (M[i][i] || 1e-12); for (let j = i; j <= n; j++) M[k][j] -= f * M[i][j]; }
+      }
+      const d = new Array(n).fill(0);
+      for (let i = n - 1; i >= 0; i--) { let s = M[i][n]; for (let j = i + 1; j < n; j++) s -= M[i][j] * d[j]; d[i] = s / (M[i][i] || 1e-12); }
+      const t = { ...q }; free.forEach((k, i) => { t[k] = (t[k] || 0) + d[i]; });
+      if (t.h < 1 || t.f < 20 || Math.abs(t.pitch) > 1.5) { lam *= 10; continue; }
+      const rt = res(t), ct = cost(rt);
+      if (ct < c0) { q = t; r0 = rt; c0 = ct; lam = Math.max(1e-7, lam / 10); ok = true; } else lam *= 10;
+    }
+    if (!ok) break;
+  }
+  for (const k of free) p[k] = q[k];
+}
+$('twLockClr').onclick = lockClear;
 
 // ---------- Snap: rough slider aim -> exact. serve.js /snap runs snap.py (learned feature matcher, local CPU): it renders
 // the aerial photo through the current aim, matches it to the video, solves the aim from the matched points, repeats.
