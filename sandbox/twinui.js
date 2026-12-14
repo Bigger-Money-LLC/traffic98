@@ -321,8 +321,14 @@ function saveViews(s = tw) {
   if (!s.cam) return;
   if (s.vi < 0 || !s.views[s.vi]) { s.views.push({}); s.vi = s.views.length - 1; }   // trim on an uncalibrated cam still has to survive the reload
   const v = s.views[s.vi];   // top level = the view in use now (what older saves had), plus every known view
+  // keep: every hand-set view, the one in use, then the newest machine views up to 8 in all (machine re-aims chain off
+  // the reference bank, so they must never push the user's own views out); then the in-memory list matches the save
+  const keep = new Set(s.views.map((q, i) => (q && (q.manual || i === s.vi) ? i : -1)).filter((i) => i >= 0));
+  for (let i = s.views.length - 1; i >= 0 && keep.size < 8; i--) keep.add(i);
+  if (keep.size < s.views.length) { const cur = s.views[s.vi]; s.views = s.views.filter((_, i) => keep.has(i)); s.vi = s.views.indexOf(cur);
+    if (s.ptz && s.ptz.prev != null) s.ptz.prev = null; }   // Undo aim index no longer valid
   localStorage.setItem('twin:' + s.cam.name, JSON.stringify({ cam: v.cam, auto: v.auto, pins: v.pins, W: v.W, H: v.H, vi: s.vi, manual: !!v.manual, swings: s.swings || null, trim: s.trim || null,
-    views: s.views.slice(-8).map((q) => ({ cam: q.cam, auto: q.auto, pins: q.pins, W: q.W, H: q.H, thumb: q.thumb, base: q.base, t: q.t, manual: !!q.manual, refs: q.refs || null, via: q.via || undefined })),
+    views: s.views.map((q) => ({ cam: q.cam, auto: q.auto, pins: q.pins, W: q.W, H: q.H, thumb: q.thumb, base: q.base, t: q.t, manual: !!q.manual, refs: q.refs || null, via: q.via || undefined })),
     at: [s.cam.lon, s.cam.lat], ok: !!s.ok, savedT: Date.now() }));
   if (s === tw && typeof camMarks === 'function') camMarks();   // recolour this camera's map icon
   if (typeof sharedCalSync === 'function') sharedCalSync();   // PC: keep data/shared-calib.json current (sharedcal.js)
