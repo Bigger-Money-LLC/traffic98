@@ -345,6 +345,12 @@ function loadCamModel(saved, s = tw) {
   s.swings = saved.swings || null;   // PTZ: the user's marked view centers [[lon, lat], ...]
   s.trim = trimLL(saved.trim) ? { poly: trimLL(saved.trim) } : null;   // old two-corner saves come back as the same box   // the map-space keep-rectangle survives the reload like every other view edit
   s.views = saved.views && saved.views.length ? saved.views : [{ cam: saved.cam, auto: saved.auto, pins: saved.pins, W: saved.W, H: saved.H, manual: saved.manual }];
+  // machine re-aims wider than 115 deg are paint-score artifacts (briefly allowed by cb75a12): drop them; hand views stay
+  const wideBad = (v) => !v.manual && v.cam && v.cam.f && v.W && 2 * Math.atan(v.W / 2 / v.cam.f) > 115 * Math.PI / 180;
+  if (s.views.some(wideBad)) {
+    if (s.views.some((v) => !wideBad(v))) { const cur = s.views[saved.vi | 0]; s.views = s.views.filter((v) => !wideBad(v)); saved.vi = Math.max(0, s.views.indexOf(cur)); }
+    else { s.views = [{ ...s.views[0], cam: null, auto: null, thumb: null, refs: null }]; saved.vi = 0; }   // nothing trustworthy left: uncalibrated
+  }
   s.vi = Math.min(s.views.length - 1, saved.vi == null ? 0 : saved.vi);
   // start from the user's newest hand-made view, not a machine re-aim stacked on top of it; if the camera is
   // pointing somewhere else right now, the PTZ check matches the live picture to the right saved view anyway

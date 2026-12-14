@@ -206,7 +206,7 @@ function lineCalibrate(G, V, p0, o = {}) {
     if (lock) c += (v[6] / 0.05) ** 2;
     if (p.pitch < 1 * D || p.pitch > 75 * D) c += 1;
     if (Math.abs(p.roll || 0) > 6 * D) c += ((Math.abs(p.roll) - 6 * D) / (2 * D)) ** 2;
-    const fov = 2 * Math.atan(V.W / 2 / p.f) / D; if (fov < 3 || fov > 150) c += 1;
+    const fov = 2 * Math.atan(V.W / 2 / p.f) / D; if (fov < 3 || fov > 115) c += 1;   // machine aims only: paint cost always prefers wider, so >115 is never trusted (the hand slider goes to 140)
     return c;
   };
   const ys = o.yawSpan == null ? 180 : o.yawSpan, psn = o.pitchSpan || 12, zsn = Math.log(o.zoomSpan || 2.5);
