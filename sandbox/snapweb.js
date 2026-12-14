@@ -225,5 +225,80 @@
     }
     return { ok: n1 >= 20, p: p1, inliers: n1, rounds: lg, coarse: cn, ms: Math.round(performance.now() - t), ep };
   }
-  window.T98Snap = { run };
+  // ---------- re-aim from a reference picture (calbench/ENGINE.md L0) ----------
+  // Same camera, same mount: a PTZ move only turns and zooms the camera, so every matched point's viewing ray from
+  // the reference pose must land on its match in the new picture. Fit yaw/pitch/roll/zoom to those rays; position and
+  // height are the reference's. Reference and live picture are analysis size (W x H RGBA) with their banner rows.
+  // req: {W, H, ref: {rgba, top, p}, live: {rgba, top}}  ->  {ok, p, inliers, matches, rms (px), ms}
+  const gray2 = (rgba, W, H) => {   // RGBA -> grey at S x size, [0, 1]
+    const c1 = document.createElement('canvas'); c1.width = W; c1.height = H;
+    c1.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba), W, H), 0, 0);
+    const c2 = document.createElement('canvas'); c2.width = W * S; c2.height = H * S;
+    const g = c2.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(c1, 0, 0, W * S, H * S);
+    const d = g.getImageData(0, 0, W * S, H * S).data, o = new Float32Array(W * S * H * S);
+    for (let i = 0, j = 0; i < d.length; i += 4, j++) o[j] = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 255;
+    return o;
+  };
+  const basis = (p) => {
+    const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), cp = Math.cos(p.pitch), sp = Math.sin(p.pitch);
+    return [[cp * cy, cp * sy, -sp], [sy, -cy, 0], [sp * cy, sp * sy, cp]];
+  };
+  function pixRay(p, W, H, u, v) {   // world direction of the ray through pixel (u, v) - same convention as render()
+    const [d, r, up] = basis(p), cr = Math.cos(p.roll || 0), sr = Math.sin(p.roll || 0);
+    const A = (u - W / 2) / p.f, B = -(v - H / 2) / p.f, a = cr * A - sr * B, b = sr * A + cr * B;
+    return [d[0] + a * r[0] + b * up[0], d[1] + a * r[1] + b * up[1], d[2] + a * r[2] + b * up[2]];
+  }
+  function rayPix(p, W, H, q) {   // pixel where world direction q appears (proj1 for a direction)
+    const [d, r, up] = basis(p), cr = Math.cos(p.roll || 0), sr = Math.sin(p.roll || 0);
+    const z = q[0] * d[0] + q[1] * d[1] + q[2] * d[2], a = q[0] * r[0] + q[1] * r[1], b = q[0] * up[0] + q[1] * up[1] + q[2] * up[2];
+    if (z < 1e-3) return null;
+    return [W / 2 + (p.f * (cr * a + sr * b)) / z, H / 2 - (p.f * (-sr * a + cr * b)) / z];
+  }
+  function fitTurn(p0, rays, uv, W, H) {   // robust LM over yaw, pitch, roll, log f
+    let x = [p0.yaw, p0.pitch, p0.roll || 0, Math.log(p0.f)];
+    const n = rays.length, P = (x) => ({ ...p0, yaw: x[0], pitch: x[1], roll: x[2], f: Math.exp(x[3]) });
+    const res = (x) => { const p = P(x), r = new Float64Array(2 * n);
+      for (let i = 0; i < n; i++) { const q = rayPix(p, W, H, rays[i]); r[i] = q ? q[0] - uv[i][0] : 200; r[n + i] = q ? q[1] - uv[i][1] : 200; } return r; };
+    const cost = (r) => { let c = 0; for (const e of r) c += Math.min(1, 3 / (Math.abs(e) + 1e-9)) * e * e; return c; };
+    let lam = 1e-3, r = res(x);
+    for (let it = 0; it < 40; it++) {
+      const wt = Array.from(r, (e) => Math.min(1, 3 / (Math.abs(e) + 1e-9))), J = [];
+      for (let k = 0; k < 4; k++) { const dx = x.slice(); dx[k] += 1e-6; const rk = res(dx); J.push(Array.from(rk, (v, i) => (v - r[i]) / 1e-6)); }
+      const A = [...Array(4)].map(() => new Array(4).fill(0)), g = new Array(4).fill(0);
+      for (let a = 0; a < 4; a++) { for (let b = a; b < 4; b++) { let s = 0; for (let i = 0; i < r.length; i++) s += J[a][i] * wt[i] * J[b][i]; A[a][b] = A[b][a] = s; }
+        let s = 0; for (let i = 0; i < r.length; i++) s += J[a][i] * wt[i] * r[i]; g[a] = s; }
+      const step = linsolve(A.map((row, i) => row.map((v, j) => (i === j ? v * (1 + lam) + 1e-9 : v))), g.map((v) => -v)); if (!step) break;
+      const xn = x.map((v, i) => v + step[i]), rn = res(xn);
+      if (cost(rn) < cost(r)) { x = xn; r = rn; lam *= 0.3; } else lam *= 10;
+      if (Math.max(...step.map(Math.abs)) < 1e-8) break;
+    }
+    const e = []; for (let i = 0; i < n; i++) e.push(Math.hypot(r[i], r[n + i]));
+    return { p: P(x), e };
+  }
+  async function reloc(req, prog) {
+    await session(prog);
+    const t = performance.now(), W = req.W, H = req.H, n = W * S * H * S, inp = new Float32Array(2 * n);
+    inp.set(gray2(req.ref.rgba, W, H), 0); inp.set(gray2(req.live.rgba, W, H), n);
+    const o = await sess.run({ images: new ort.Tensor('float32', inp, [2, 1, H * S, W * S]) });
+    const K = o.keypoints.data, Mm = o.matches.data, nk = o.keypoints.dims[1], a = [], b = [];
+    for (let j = 0; j < Mm.length; j += 3) {
+      if (Number(Mm[j]) !== 0) continue;
+      const i1 = Number(Mm[j + 1]), i2 = Number(Mm[j + 2]);
+      const pa = [Number(K[i1 * 2]) / S, Number(K[i1 * 2 + 1]) / S], pb = [Number(K[(nk + i2) * 2]) / S, Number(K[(nk + i2) * 2 + 1]) / S];
+      if (pa[1] >= (req.ref.top || 0) + 2 && pb[1] >= (req.live.top || 0) + 2) { a.push(pa); b.push(pb); }   // never the banner text
+    }
+    const out = { ok: false, inliers: 0, matches: a.length, ms: 0, ep };
+    if (a.length < 15) return { ...out, ms: Math.round(performance.now() - t), why: 'too few matches' };
+    const m = ransac(a, b, 2.5), ai = a.filter((_, i) => m[i]), bi = b.filter((_, i) => m[i]);   // picture -> picture homography
+    if (ai.length < 15) return { ...out, inliers: ai.length, ms: Math.round(performance.now() - t), why: 'matches disagree' };
+    const p0 = req.ref.p, rays = ai.map(([u, v]) => pixRay(p0, W, H, u, v));
+    let f = fitTurn(p0, rays, bi, W, H);
+    const keep = f.e.map((e) => e < 2.5), k2 = keep.filter(Boolean).length;   // refit on the points the turn model explains
+    if (k2 >= 15 && k2 < rays.length) f = fitTurn(f.p, rays.filter((_, i) => keep[i]), bi.filter((_, i) => keep[i]), W, H);
+    const es = f.e.slice().sort((x, y) => x - y), inl = f.e.filter((e) => e < 2.5).length;
+    const rms = Math.sqrt(es.slice(0, inl).reduce((s, e) => s + e * e, 0) / Math.max(1, inl)), zoom = f.p.f / p0.f;
+    const ok = inl >= 15 && inl >= 0.5 * ai.length && rms < 1.5 && zoom > 0.25 && zoom < 6;
+    return { ok, p: f.p, inliers: inl, matches: a.length, rms, zoom, ms: Math.round(performance.now() - t), ep };
+  }
+  window.T98Snap = { run, reloc };
 })();

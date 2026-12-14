@@ -310,7 +310,7 @@ function setCamModel(p, W, H, save = true, s = tw) {
     const cur = { cam: LL(p), auto: s.autoP ? LL(s.autoP) : null, pins: s.pins.map((q) => ({ img: q.img, ll: osmLonLat(A.proj, q.gnd[0], q.gnd[1]) })), W, H };
     // this view's entry gets the new calibration; its picture fingerprint is retaken (the old one may be from before a move)
     if (s.vi < 0 || !s.views[s.vi]) { s.views.push({}); s.vi = s.views.length - 1; }
-    Object.assign(s.views[s.vi], cur, { thumb: null, base: 0, refs: null, t: Date.now() });
+    Object.assign(s.views[s.vi], cur, { thumb: null, base: 0, refs: null, via: undefined, t: Date.now() });
     s.ptz.ref = null;
     saveViews(s);
   }
@@ -322,7 +322,7 @@ function saveViews(s = tw) {
   if (s.vi < 0 || !s.views[s.vi]) { s.views.push({}); s.vi = s.views.length - 1; }   // trim on an uncalibrated cam still has to survive the reload
   const v = s.views[s.vi];   // top level = the view in use now (what older saves had), plus every known view
   localStorage.setItem('twin:' + s.cam.name, JSON.stringify({ cam: v.cam, auto: v.auto, pins: v.pins, W: v.W, H: v.H, vi: s.vi, manual: !!v.manual, swings: s.swings || null, trim: s.trim || null,
-    views: s.views.slice(-8).map((q) => ({ cam: q.cam, auto: q.auto, pins: q.pins, W: q.W, H: q.H, thumb: q.thumb, base: q.base, t: q.t, manual: !!q.manual, refs: q.refs || null })),
+    views: s.views.slice(-8).map((q) => ({ cam: q.cam, auto: q.auto, pins: q.pins, W: q.W, H: q.H, thumb: q.thumb, base: q.base, t: q.t, manual: !!q.manual, refs: q.refs || null, via: q.via || undefined })),
     at: [s.cam.lon, s.cam.lat], ok: !!s.ok, savedT: Date.now() }));
   if (s === tw && typeof camMarks === 'function') camMarks();   // recolour this camera's map icon
   if (typeof sharedCalSync === 'function') sharedCalSync();   // PC: keep data/shared-calib.json current (sharedcal.js)
@@ -1139,6 +1139,11 @@ function bankRef(s, v, onlyMissing = false) {
   if (onlyMissing && (v.refAsk || 0) > Date.now() - 600e3) return;   // at most one try per view per 10 min
   const slot = sunAlt(s.cam.lon, s.cam.lat) < -4 ? 'night' : 'day', t = v.t || 0, key = s.cam.name;   // lit highways are bright at night: go by the sun
   if (onlyMissing) { v.refAsk = Date.now(); if (v.refs && v.refs[slot]) return; }
+  try {   // a grey "loading" / blank frame has nothing to match: never bank it (contrast below the banner)
+    const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, y0 = Math.round(cv.height * 0.15) * cv.width * 4;
+    let m = 0, q = 0, n = 0; for (let i = y0; i < d.length; i += 28) { const L = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; m += L; q += L * L; n++; }
+    if (Math.sqrt(q / n - (m / n) ** 2) < 27) return;   // grey loading frame ~22, darkest real night ref ~33
+  } catch (e) { return; }
   cv.toBlob((b) => {
     if (!b) return;
     fetch('/calref?' + new URLSearchParams({ cam: key, t, slot }), { method: 'POST', body: b }).then((r) => r.json()).then((o) => {
@@ -1146,6 +1151,35 @@ function bankRef(s, v, onlyMissing = false) {
       v.refs = { ...(v.refs || {}), [slot]: { u: o.u, at: Date.now(), manual: !!v.manual } }; saveViews(s);
     }).catch((e) => console.warn('calref', e));
   }, 'image/jpeg', 0.85);
+}
+// Re-aim from the reference bank (ENGINE.md L0). Tries this camera's views that have a reference picture - the one for
+// the current light (day/night) first, hand-set views first - and takes the strongest confident match, or null.
+// Runs the same matcher as Snap (snapweb.js, on this device), so PC and phone re-aim identically.
+async function relocFromBank(s, fr) {
+  const slot = sunAlt(s.cam.lon, s.cam.lat) < -4 ? 'night' : 'day', other = slot === 'day' ? 'night' : 'day', C = [];
+  s.views.forEach((v, i) => { if (!v || !v.cam || !v.refs) return;
+    for (const k of [slot, other]) if (v.refs[k] && v.refs[k].u) C.push({ v, i, u: v.refs[k].u, score: (k === slot ? 2 : 0) + (v.manual ? 1 : 0) }); });
+  if (!C.length) return null;
+  C.sort((a, b) => b.score - a.score || (b.v.t || 0) - (a.v.t || 0));
+  try {
+    if (!window.T98Snap || !T98Snap.reloc) await new Promise((ok, no) => { const e = document.createElement('script'); e.src = 'snapweb.js'; e.onload = ok; e.onerror = () => no(new Error('no snapweb.js')); document.head.appendChild(e); });
+  } catch (err) { console.warn('reloc', err.message); return null; }
+  say(s, `The camera moved to a new view. Matching it to ${Math.min(4, C.length)} saved reference picture${C.length > 1 ? 's' : ''}...`);
+  let best = null;
+  for (const c of C.slice(0, 4)) {
+    const im = await new Promise((ok) => { const e = new Image(); e.onload = () => ok(e); e.onerror = () => ok(null); e.src = c.u; });
+    if (!im || im.naturalWidth !== fr.W || im.naturalHeight !== fr.H) continue;   // another video size: the pose doesn't carry over
+    const cv = document.createElement('canvas'); cv.width = fr.W; cv.height = fr.H;
+    const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
+    const rgba = g.getImageData(0, 0, fr.W, fr.H).data, gp = toXYp(c.v.cam.lon, c.v.cam.lat);
+    const p = { x: gp.x, y: gp.y, h: c.v.cam.h, yaw: c.v.cam.yaw, pitch: c.v.cam.pitch, roll: c.v.cam.roll || 0, f: c.v.cam.f * fr.W / (c.v.W || fr.W / fr.k) };
+    let r; try { r = await T98Snap.reloc({ W: fr.W, H: fr.H, ref: { rgba, top: bannerTop(rgba, fr.W, fr.H), p }, live: { rgba: fr.rgba, top: fr.top } }); }
+    catch (err) { console.warn('reloc', err.message || err); return best; }
+    console.log('reloc', c.u, r.ok, r.inliers, r.matches, r.rms && r.rms.toFixed(2), r.ms + 'ms', r.ep);
+    if (r.ok && (!best || r.inliers > best.r.inliers)) best = { r, v: c.v, i: c.i };
+    if (best && best.r.inliers >= 60) break;   // plenty: no need to try the rest
+  }
+  return best;
 }
 function pinView(th, s = tw) {   // the view just calibrated from this exact picture: fingerprint it with that picture
   const v = s.views[s.vi]; if (!v) return;
@@ -1204,6 +1238,7 @@ async function ptzTick(s = tw) {
 async function touchUp(s, fr) {   // small aim correction on a steady view; kept only if the paint clearly agrees
   const v0 = s.views[s.vi];
   if (v0 && v0.manual) return;   // an aim set by hand belongs to the user: the machine never corrects it away
+  if (v0 && v0.via === 'bank') return;   // re-aimed from a hand-set view's picture: already finer than the paint can say
   const cam = s.cam, p = s.camP, vi = s.vi;
   let G; try { G = await groundFor(cam, p); } catch (err) { return; }
   const res = await ptzCall({ type: 'touch', G, rgba: fr.rgba, W: fr.W, H: fr.H, top: fr.top, p: scaleCam(p, fr.k) });
@@ -1241,6 +1276,21 @@ async function reAim(fr, th, s = tw) {
     const was = s.vi; useView(bi, false, s); P.prev = was; P.touchT = Date.now() - PZ.TOUCH + 3000;   // preset back: check it landed exactly
     holdView(false, s); if (win) $('twPtzBox').hidden = bi === was;
     say(s, `The camera moved back to a view it had before - using that view's saved calibration.`);
+    return;
+  }
+  // 2. re-aim from a reference picture of one of this camera's calibrated views (ENGINE.md L0): a PTZ move only turns
+  //    and zooms, so matching the new picture to a reference picture gives the new aim to a few hundredths of a degree
+  const rb = await relocFromBank(s, fr);
+  if (s.cam !== cam0) return;
+  if (rb) {
+    const q = scaleCam(rb.r.p, 1 / fr.k), from = rb.v;
+    P.prev = s.vi; s.vi = -1; s.pins = []; s.autoP = q;
+    setCamModel(q, Math.round(fr.W / fr.k), Math.round(fr.H / fr.k), true, s);
+    s.views[s.vi].via = 'bank'; pinView(th, s); P.touchT = Date.now();
+    if (win) { $('twPtzBox').hidden = false; }
+    holdView(false, s);
+    const D = 180 / Math.PI, fp = from.cam;
+    say(s, `Re-aimed from a saved picture of ${from.manual ? 'a hand-set' : 'a calibrated'} view (${rb.r.inliers} matched points, ${rb.r.rms.toFixed(1)} px): turned ${((q.yaw - fp.yaw) * D).toFixed(1)} deg, tilted ${((q.pitch - fp.pitch) * D).toFixed(1)} deg, zoom x${rb.r.zoom.toFixed(2)}. Saved as a new view.`);
     return;
   }
   // 2. re-aim from the road paint: position and height kept, aim searched all the way round (split over the pool)
