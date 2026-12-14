@@ -736,6 +736,7 @@ $('twOp').oninput = () => {
   if (!tw.cam) return;
   const was = camOp(tw), v = +$('twOp').value;
   localStorage.setItem('camOp:' + tw.cam.name, String(v)); $('twOpv').textContent = v ? v + '%' : 'Off';
+  if (typeof sharedCalSync === 'function') sharedCalSync();   // PC: the Off setting goes to the phone with the calibration
   if (!was !== !v) buildProj(tw);   // turned off / back on: drop or make the map picture
   else if (tw.proj) tw.proj.t = -1;  // redraw the current frame at the new strength (paused video too)
 };

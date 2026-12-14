@@ -25,6 +25,13 @@
       if (cur && stamp(cur) >= stamp(o) && (cur.sharedT || cur.manual)) continue;
       try { localStorage.setItem(k, JSON.stringify(o)); n++; } catch (e) { break; }   // storage full: stop quietly
     }
+    // "Video on map" (0 = Off: a camera the PC user could not line up). The phone always follows the PC;
+    // a PC browser keeps its own slider value once it has one.
+    for (const [name, o] of Object.entries(S.cams || {})) {
+      if (o.op == null) continue;
+      const k = 'camOp:' + name;
+      if (!isPC() || localStorage.getItem(k) === null) try { localStorage.setItem(k, String(o.op)); n++; } catch (e) { break; }
+    }
     if (n && typeof camMarks === 'function') camMarks();   // recolour the map icons
     return n;
   };
@@ -34,7 +41,9 @@
     for (const k of Object.keys(localStorage)) {
       if (!k.startsWith('twin:')) continue;
       const o = read(k); if (!hasCal(o)) continue;
-      cams[k.slice(5)] = { ...o, sharedT: o.savedT || o.sharedT || t };
+      const name = k.slice(5), op = localStorage.getItem('camOp:' + name);
+      cams[name] = { ...o, sharedT: o.savedT || o.sharedT || t };
+      if (op !== null) cams[name].op = +op; else delete cams[name].op;
     }
     return { t, cams };
   };
