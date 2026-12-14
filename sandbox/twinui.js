@@ -278,7 +278,7 @@ async function autoCalCore(c, v, alive, msg, boxes = () => {}, onWorker = () => 
   return alive() ? { ...res, W, H } : null;
 }
 async function autoCal() {
-  const c = tw.cam;
+  const c = tw.cam, pg = PLANE_GEN;
   if (!c) return;
   helpOpen(false);
   if (!camInArea(c)) return autoMsg('Auto calibrate needs this camera inside the simulated area: move the map over it, press "Simulate this view", then press Auto calibrate.');
@@ -291,6 +291,7 @@ async function autoCal() {
     if (!res.ok) return autoMsg('Auto calibrate failed: ' + res.error);
     if (!res.r) { autoMsg('Not enough moving traffic was seen to work out the camera. Try again when the road is busier, or use Points... to calibrate by hand.'); return; }
     tw.pairs = []; tw.autoP = res.r.p; tw.pins = [];
+    if (pg !== PLANE_GEN) return autoMsg('The map area changed while calibrating - run Auto calibrate again.');
     setCamModel(res.r.p, res.W, res.H);
     autoMsg(res.r.ambiguous || res.r.onLane < 0.8
       ? `Not sure about this one (${Math.round(res.r.onLane * 100)}% of cars landed in a lane${res.r.ambiguous ? ', and another camera angle fits almost as well' : ''}). Adjust view... to bend it onto the paint by hand.`
@@ -329,7 +330,7 @@ function saveViews(s = tw) {
   if (keep.size < s.views.length) { const cur = s.views[s.vi]; s.views = s.views.filter((_, i) => keep.has(i)); s.vi = s.views.indexOf(cur);
     if (s.ptz && s.ptz.prev != null) s.ptz.prev = null; }   // Undo aim index no longer valid
   localStorage.setItem('twin:' + s.cam.name, JSON.stringify({ cam: v.cam, auto: v.auto, pins: v.pins, W: v.W, H: v.H, vi: s.vi, manual: !!v.manual, swings: s.swings || null, trim: s.trim || null,
-    views: s.views.map((q) => ({ cam: q.cam, auto: q.auto, pins: q.pins, W: q.W, H: q.H, thumb: q.thumb, base: q.base, t: q.t, manual: !!q.manual, refs: q.refs || null, via: q.via || undefined })),
+    views: s.views.map((q) => ({ cam: q.cam, auto: q.auto, pins: q.pins, W: q.W, H: q.H, thumb: q.thumb, base: q.base, t: q.t, manual: !!q.manual, refs: q.refs || null, via: q.via || undefined, a0: q.a0 || undefined })),
     at: [s.cam.lon, s.cam.lat], ok: !!s.ok, savedT: Date.now() }));
   if (s === tw && typeof camMarks === 'function') camMarks();   // recolour this camera's map icon
   if (typeof sharedCalSync === 'function') sharedCalSync();   // PC: keep data/shared-calib.json current (sharedcal.js)
@@ -625,7 +626,7 @@ async function aerialFor(p) {   // the same z19 mosaic groundLoad uses, as a JPE
 const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
 let snapBusy = false, snapPrev = null;
 async function snapAim() {
-  const p = tw.camP, V = tw.view, msg = (t) => { $('twSnapMsg').textContent = t; };
+  const p = tw.camP, V = tw.view, pg = PLANE_GEN, msg = (t) => { $('twSnapMsg').textContent = t; };
   if (snapBusy || !p || !V) return;
   snapBusy = true; $('twAdjSnap').disabled = true;
   try {
@@ -647,6 +648,7 @@ async function snapAim() {
     snapPrev = { ...p };
     const q = r.p; Object.assign(p, { x: q.x, y: q.y, h: q.h, yaw: q.yaw, pitch: q.pitch, roll: q.roll, f: q.f / k });
     const v = tw.views[tw.vi]; if (v) v.manual = true;   // treat like a hand-set aim: the auto touch-up won't overwrite it
+    if (pg !== PLANE_GEN) return msg('The map area changed during Snap - try again.');
     setCamModel(p, V.W, V.H, true); adjSync(); $('twAdjSnapUndo').disabled = false;
     msg(`Snapped: ${r.inliers} matching points (${(r.ms / 1000).toFixed(0)} s)${r.inliers < 40 ? ' - weak lock, check it by eye' : ''}. Undo snap if it looks worse.`);
   } catch (err) { msg('Snap failed: ' + (err.message || err)); }
@@ -987,8 +989,10 @@ function stopTwin(keep = true) {
 // (camera pose, auto pose, warp points, and the fit/overlay built from them) are in the OLD plane.
 // Round-trip them through geo so the camera stays glued to its true spot - and so a save after the
 // area change can never bake the plane shift into storage. Nothing to re-anchor with no session open.
+let PLANE_GEN = 0;   // bumped whenever the map's metric plane is re-anchored (area load); see the async aims
 function twinReanchor(oldProj) {
   if (!oldProj || !A || !A.proj) return;
+  PLANE_GEN++;   // any aim still in flight was worked out in the old plane: it must not be saved through the new one
   for (const k in GROUND) delete GROUND[k];   // aerial paint is cut in plane meters: recut in the new plane
   // background cameras: reload their saved calibration (stored in lon/lat) into the new plane, save nothing
   if (typeof FLEET !== 'undefined') for (const s of FLEET.cams.values()) if (s.camP && s.cam && !s.inWin) {
@@ -1259,13 +1263,17 @@ async function touchUp(s, fr) {   // small aim correction on a steady view; kept
   const v0 = s.views[s.vi];
   if (v0 && v0.manual) return;   // an aim set by hand belongs to the user: the machine never corrects it away
   if (v0 && v0.via === 'bank') return;   // re-aimed from a hand-set view's picture: already finer than the paint can say
-  const cam = s.cam, p = s.camP, vi = s.vi;
+  const cam = s.cam, p = s.camP, vi = s.vi, pg = PLANE_GEN;
   let G; try { G = await groundFor(cam, p); } catch (err) { return; }
   const res = await ptzCall({ type: 'touch', G, rgba: fr.rgba, W: fr.W, H: fr.H, top: fr.top, p: scaleCam(p, fr.k) });
-  if (s.cam !== cam || s.camP !== p || s.vi !== vi || s.ptz.held || !res.ok || !res.r.moved) return;
-  const q = scaleCam(res.r.p, 1 / fr.k), D = 180 / Math.PI;
-  const dy = Math.abs(q.yaw - p.yaw) * D, dp = Math.abs(q.pitch - p.pitch) * D, dz = Math.abs(q.f / p.f - 1) * 100;
-  const v = s.views[s.vi], keep = v && { thumb: v.thumb, base: v.base };
+  if (s.cam !== cam || s.camP !== p || s.vi !== vi || pg !== PLANE_GEN || s.ptz.held || !res.ok || !res.r.moved) return;
+  const q = scaleCam(res.r.p, 1 / fr.k), D = 180 / Math.PI, ang = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) * D;
+  const dy = ang(q.yaw, p.yaw), dp = Math.abs(q.pitch - p.pitch) * D, dz = Math.abs(q.f / p.f - 1) * 100;
+  // touch-ups chain, so small errors add up: every one is measured against the view's first aim (a0), never just the
+  // last one, and a picture wider than any traffic camera can see is never taken (that drift is how zoom ran away)
+  const a0 = (v0 && v0.a0) || { yaw: p.yaw, pitch: p.pitch, f: p.f }, fov = 2 * Math.atan(fr.W / fr.k / 2 / q.f) * D;
+  if (fov < 8 || fov > 120 || ang(q.yaw, a0.yaw) > 4 || Math.abs(q.pitch - a0.pitch) * D > 4 || Math.abs(q.f / a0.f - 1) > 0.15) return;
+  const v = s.views[s.vi], keep = v && { thumb: v.thumb, base: v.base, refs: v.refs, via: v.via, a0 };
   setCamModel(q, Math.round(fr.W / fr.k), Math.round(fr.H / fr.k), true, s);
   if (keep) { Object.assign(s.views[s.vi], keep); s.ptz.ref = keep.thumb ? thumbUnpack(keep.thumb) : null; s.ptz.base = keep.base || 0; saveViews(s); }
   say(s, `Touched up the aim from the road paint (heading ${dy.toFixed(1)} deg, tilt ${dp.toFixed(1)} deg, zoom ${dz.toFixed(0)}%).`);
@@ -1280,7 +1288,7 @@ function knownView(th, skip = -1, s = tw) {   // best-matching saved view of thi
   return bi;
 }
 async function reAim(fr, th, s = tw) {
-  const P = s.ptz, cam0 = s.cam, win = s === tw;
+  const P = s.ptz, cam0 = s.cam, win = s === tw, pg = PLANE_GEN;
   // 1. one of this camera's known views (presets)? PTZ cameras keep refocusing / re-exposing for a few seconds after
   //    they stop, so give the picture ~3 s to match before paying for a re-aim (some presets only last ~20 s).
   let bi = knownView(th, -1, s);
@@ -1305,6 +1313,7 @@ async function reAim(fr, th, s = tw) {
   if (rb) {
     const q = scaleCam(rb.r.p, 1 / fr.k), from = rb.v;
     P.prev = s.vi; s.vi = -1; s.pins = []; s.autoP = q;
+    if (pg !== PLANE_GEN) return;   // area switched mid re-aim: the next tick redoes it in the new plane
     setCamModel(q, Math.round(fr.W / fr.k), Math.round(fr.H / fr.k), true, s);
     s.views[s.vi].via = 'bank'; pinView(th, s); P.touchT = Date.now();
     if (win) { $('twPtzBox').hidden = false; }
@@ -1334,6 +1343,7 @@ async function reAim(fr, th, s = tw) {
     say(s, `The camera moved to a view the road paint can't place (${Math.round(r.fit * 100)}% matched). Overlay off until it moves back to a saved view; open it to set this view by hand.`);
     return;   // stays held: no overlay drawn from a wrong aim
   }
+  if (pg !== PLANE_GEN) return;   // area switched mid re-aim: the next tick redoes it in the new plane
   P.prev = s.vi; s.vi = -1; s.pins = []; s.autoP = q;
   setCamModel(q, Math.round(fr.W / fr.k), Math.round(fr.H / fr.k), true, s);
   s.views[s.vi].via = r.fit < 0.35 ? 'weak' : 'paint'; pinView(th, s); P.touchT = Date.now();
@@ -1412,7 +1422,7 @@ map.on('click', (e) => {
   helpDraw(); helpMsg();
 });
 async function helpFit() {
-  const h = tw.help, c = tw.cam; if (!h || !c || !h.pos || h.aims.length < helpN()) return;
+  const h = tw.help, c = tw.cam, pg = PLANE_GEN; if (!h || !c || !h.pos || h.aims.length < helpN()) return;
   if (!A || !A.net) return helpMsg('Press "Simulate this view" with the camera in it first - the roads around it are needed.');
   const fr = grabFrame(); if (!fr) return helpMsg("The video isn't playing yet (or the feed blocks reading its picture), so there's nothing to line up.");
   const g = toXYp(h.pos[0], h.pos[1]), Hm = Math.min(80, Math.max(2, +$('twHelpH').value || 10));
@@ -1442,6 +1452,7 @@ async function helpFit() {
     const r = good.reduce((x, y) => (y.r.cost < x.r.cost ? y : x)).r, q = scaleCam(r.p, 1 / fr.k);
     tw.pairs = []; tw.pins = []; tw.autoP = q; tw.views = []; tw.vi = -1; tw.ptz = newPtz();   // old views were from the wrong spot
     tw.swings = aims.length > 1 ? aims : null;
+    if (pg !== PLANE_GEN) return helpMsg('The map area changed while fitting - try again.');
     setCamModel(q, Math.round(fr.W / fr.k), Math.round(fr.H / fr.k));
     pinView(thumbOf(fr.rgba, fr.W, fr.H, fr.top));
     helpOpen(false);
@@ -1481,6 +1492,7 @@ function ensureCamArea(c) {   // clicking a camera should give you its roads AND
 }
 async function autoChain(c) {
   const run = ++tw.run, alive = () => tw.run === run && tw.cam === c;
+  let pg = PLANE_GEN;
   stopTwin(); helpOpen(false); tw.calib = false; $('twCalBox').hidden = true;
   const step = (m) => { if (alive()) autoMsg(m); };
   // C1: the roads around the camera, without asking
@@ -1525,6 +1537,7 @@ async function autoChain(c) {
   if (best && best.r && best.r.fit >= 0.45) {
     const p = scaleCam(best.r.p, 1 / fr.k);
     tw.pairs = []; tw.pins = []; tw.autoP = p; tw.views = []; tw.vi = -1; tw.ptz = newPtz();
+    if (pg !== PLANE_GEN) return autoMsg('The map area changed while aiming - try again.');
     setCamModel(p, Math.round(fr.W / fr.k), Math.round(fr.H / fr.k));
     const th = thumbOf(fr.rgba, fr.W, fr.H, fr.top);
     pinView(th);
