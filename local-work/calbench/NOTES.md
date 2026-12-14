@@ -39,3 +39,44 @@ homography (lgtest.py). Render at the hand pose lines up visibly with the video 
   cal (hand cal itself ~15 px off at Highland crosswalk, so not all of that is matcher error).
 - ~9/14 get <8 inliers: 320x240 frames are too low-res. Next: use native-resolution still (capture already saves it).
 Product idea: rough slider set by Justin -> "Snap" button: render-match-homography refine loop.
+
+## Direction test (2026-12-10, dirbench.js / dirrank.py / pointbench*.js, 14 trusted cams)
+- Paint fit's best heading right (<=25 deg) on 4/14. Right heading is among the distinct alternatives (fit>=0.3, >30 deg apart, top 6 by fit) on 10/14, at rank 1,1,1,2,2,3,4,4,5,5.
+- SuperPoint+LightGlue inliers vs aerial render do NOT pick direction (3/14; 2/14 with wider view) - 320x240 too coarse.
+- Given the right heading (+-15 deg click), just rotating the auto pose gets 12/14 within 10 deg; a narrow paint re-search drifts (9/14).
+- Shipped 69fbd08: Edit > Try another direction cycles the alternatives.
+
+## Motion-first rethink (2026-12-13 evening, night clips)
+60 s clips of the 14 trusted cams (clips/, ffmpeg -c copy from VDOT HLS, 320x240 15 fps). KLT tracks: motion.py.
+Tools: trails.py (light-trail sheet), motion.py (tracks + VPs), audit.py (truth vs tonight's traffic), birdseye.py,
+stage.py (staged VP->map solve), speedcue.py. Python venv: local-work/.venv (numpy, opencv-headless).
+1. Traffic vanishing point is cheap and solid: 300-1300 straight tracks/cam/min; main VP sits within ~2 deg of the hand
+   horizon on the cams whose hand cal still holds. Horizon (tilt+roll for a given zoom) can come from video alone.
+2. TRUTH AUDIT: only 3/14 hand cals put tonight's cars on OSM roads running along them (Highland, Burke, N Ft Myer).
+   Others: cars drive across roads (US 1 13% along, VA 236 4.1 13%) or view no longer matches (I-66 0.10, Key Br 0.25).
+   -> PTZ cams were re-aimed since 12-10. The bench was grading against stale answers, and in the product any
+   calibration silently goes stale when VDOT moves a camera. Re-aim detection is a first-class requirement.
+3. stage.py (VP rotation + road-band/direction search over zoom/height/position): heading right at Highland (-1.4 deg)
+   but zoom collapses to the widest setting (everything shrinks onto the road). Score prefers wrong over truth on
+   Burke and Wilson. Same failure class as paint score: map-fit alone does not fix scale/zoom.
+4. Speed as scale cue: x2 zoom error -> ~x1.7 speed error (Highland/Burke); real speeds vary +-30%, so weak alone.
+Conclusion: zoom/scale is the unidentified quantity. Literature-standard answer (Dubska 2014, Sochor 2017,
+BrnoCompSpeed): VP1 from motion + VP2 from edges perpendicular to travel (car fronts/backs by day, headlight PAIRS
+at night) -> focal from orthogonality; scale from vehicle size. Map only for heading + position (stop lines / cross
+traffic as along-road anchor).
+
+
+## Arlington I-66/395 hand-set set (2026-12-13 night)
+- truth_arl.json = 33 cams / 41 hand views from sandbox/data/shared-calib.json (manual views only; I-66 MM 64-75, I-395 MM 6-9, 14th St bridge, Glebe/I-395 ramp).
+- caprun.js = headless Edge over raw CDP (browser_exec harness kills the tab during the synchronous road build). VGIN aerial tiles were 500ing, so groundFor is stubbed to [] (no paint points; motion bench doesn't need them). Road capture occasionally returns 0 roads (area-load order) - rerun that cam alone, it then works.
+- getclips.py -> arl/clips/*.npy, 60 s @15 fps, all 33 OK. ovl.js/ovl.py -> arl/ovl{0..3}.png (OSM edges through hand views over the night trail map).
+- Night of 12-13 the scene is snowy: the trail map (max-median) saturates, so the overlay check is only a rough eyeball and audit.py verdicts are all 'doubt' (thresholds + snow noise) - not trustworthy tonight. Re-capture clips in daylight/no snow before scoring.
+- Eyeball read of ovl: clearly lined up ~10 (395 6.2, 395 8.7 v2, 66.1, 67.8, 69.4, 69.8, 70.3 EB, Sycamore ramp, 74.9, 71.7 rough); roughly right ~13; unclear/off ~10 (PTZ may have moved since hand set).
+
+## 2026-12-14 - first aim on a never-seen view (the remaining hole)
+- fovbench.js (position + height known, search yaw/pitch/zoom from paint): 0/24 cams within tolerance; fov ratio median 1.07 but yaw often 90-170 deg off. Paint alone can't pick the heading on a new view.
+- Angle-normalised miss cap (LC.ANG experiment): no better; reverted, linecal.js unchanged.
+- Mode y (truth pitch/zoom/roll given, yaw-only search): see results; cost at truth vs found shows the score itself prefers wrong headings on several cams.
+- Traffic vanishing point vs true horizon (vpcheck.py, 13 daylight Arlington cams whose view still matches the hand-cal still): |hz| median 4.2 deg, only 38% within 2 deg. Not good enough to pin pitch.
+- dayclips.py: 40 s daylight clips + same-view check (14/33 Arlington hand cams still match their calibration still).
+- Conclusion: revisits are solved (0.00 deg drift); new views still need a person (or a known preset) - automatic first aim needs a new signal (e.g. heading prior from the listed road + direction of travel), not more tuning.
