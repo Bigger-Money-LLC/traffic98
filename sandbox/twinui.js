@@ -61,7 +61,7 @@ document.querySelector('#cam .window-body').insertAdjacentHTML('beforeend', `
     <div class="row"><label for="twAdjY">Direction</label><input type="range" id="twAdjY" min="0" max="359" step="0.1" style="flex:1"><span class="note" id="twAdjYv" style="width:56px">0&deg;</span></div>
     <div class="row"><label for="twAdjP">Tilt / skew</label><input type="range" id="twAdjP" min="-10" max="80" step="0.1" style="flex:1"><span class="note" id="twAdjPv" style="width:56px">10&deg;</span></div>
     <div class="row"><label for="twAdjR">Roll</label><input type="range" id="twAdjR" min="-30" max="30" step="0.1" style="flex:1"><span class="note" id="twAdjRv" style="width:56px">0&deg;</span></div>
-    <div class="row"><label for="twAdjF">Zoom</label><input type="range" id="twAdjF" min="15" max="100" step="0.5" style="flex:1"><span class="note" id="twAdjFv" style="width:56px">45&deg;</span></div>
+    <div class="row"><label for="twAdjF">Zoom</label><input type="range" id="twAdjF" min="15" max="140" step="0.5" style="flex:1"><span class="note" id="twAdjFv" style="width:56px">45&deg;</span></div>
     <div class="btns"><button id="twAdjSnap" title="Get it roughly right with the sliders, then Snap: matches the video against the aerial photo and locks the aim exactly (~10-40 s)">Snap</button><button id="twAdjSnapUndo" disabled title="Go back to the aim from before the last Snap">Undo snap</button><button id="twAdjAuto" title="Go back to the calibration the machine found">Back to auto</button><button id="twAdjDone">Done</button></div>
     <p class="note" id="twSnapMsg"></p>
   </div>
