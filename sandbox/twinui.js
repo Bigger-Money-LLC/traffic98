@@ -41,6 +41,7 @@ document.querySelector('#cam .window-body').insertAdjacentHTML('beforeend', `
     <button id="twGo" disabled>Start twin</button>
   </div>
   <p class="note" id="twAutoMsg" hidden></p>
+  <p class="note" id="twLock" hidden></p>
   <div class="btns" id="twPtzBox" hidden><button id="twUndoAim" title="Go back to the calibration this camera had before the automatic re-aim">Back to last good</button></div>
   <div id="twHelpBox" hidden>
     <p class="note" id="twHelpMsg"></p>
@@ -1163,7 +1164,7 @@ function bankRef(s, v, onlyMissing = false) {
 // Runs the same matcher as Snap (snapweb.js, on this device), so PC and phone re-aim identically.
 async function relocFromBank(s, fr) {
   const slot = sunAlt(s.cam.lon, s.cam.lat) < -4 ? 'night' : 'day', other = slot === 'day' ? 'night' : 'day', C = [];
-  s.views.forEach((v, i) => { if (!v || !v.cam || !v.refs) return;
+  s.views.forEach((v, i) => { if (!v || !v.cam || !v.refs || (v.via === 'weak' && !v.manual)) return;   // never chain off an aim nobody trusts
     for (const k of [slot, other]) if (v.refs[k] && v.refs[k].u) C.push({ v, i, u: v.refs[k].u, score: (k === slot ? 2 : 0) + (v.manual ? 1 : 0) }); });
   if (!C.length) return null;
   C.sort((a, b) => b.score - a.score || (b.v.t || 0) - (a.v.t || 0));
@@ -1321,7 +1322,8 @@ async function reAim(fr, th, s = tw) {
     return;   // stays held: no overlay drawn from a wrong aim
   }
   P.prev = s.vi; s.vi = -1; s.pins = []; s.autoP = q;
-  setCamModel(q, Math.round(fr.W / fr.k), Math.round(fr.H / fr.k), true, s); pinView(th, s); P.touchT = Date.now();
+  setCamModel(q, Math.round(fr.W / fr.k), Math.round(fr.H / fr.k), true, s);
+  s.views[s.vi].via = r.fit < 0.35 ? 'weak' : 'paint'; pinView(th, s); P.touchT = Date.now();
   if (r.fit < 0.35) {   // not confident: new view entry; the user bends it by hand (Adjust view...), twin not restarted
     say(s, `The camera moved and the road paint doesn't line up well enough to re-aim by itself (${Math.round(r.fit * 100)}% of the paint matched). Adjust view... to bend it onto the paint, or press Auto calibrate.`);
     if (win) { $('twPtzBox').hidden = false; }
@@ -1338,7 +1340,20 @@ $('twUndoAim').onclick = () => {
   const i = P.prev; P.prev = null; useView(i, false); saveViews(); $('twPtzBox').hidden = true;
   autoMsg('Back to the last good calibration for this camera.');
 };
-setInterval(() => { ptzTick().catch((err) => console.error(err)); }, 1000);
+setInterval(() => { ptzTick().catch((err) => console.error(err)); lockLine(); }, 1000);
+// "Aim set by ...": which layer locked the view on screen now (ENGINE.md gate) - one line, always honest
+function lockLine() {
+  const el = $('twLock'); if (!el) return;
+  const v = tw.cam && tw.camP ? tw.views[tw.vi] : null, P = tw.ptz || {};
+  let m = '';
+  if (tw.cam && tw.camP && P.held) m = 'Aim: the camera moved - overlay paused while it is re-aimed.';
+  else if (v && v.manual) m = 'Aim: set by hand.';
+  else if (v && v.via === 'bank') m = 'Aim: re-aimed from a saved picture of this camera (checked to a fraction of a degree).';
+  else if (v && v.via === 'paint') m = 'Aim: fitted to the road paint after a camera move - Adjust view... if it looks off.';
+  else if (v && v.via === 'weak') m = 'Aim: needs you - the road paint only partly lines up. Adjust view... to set it.';
+  else if (v) m = 'Aim: auto calibrated.';
+  if (el.textContent !== m) { el.textContent = m; el.hidden = !m; }
+}
 
 // ---------- help calibrate: the user marks the pole, where the picture's middle lands, and the height ----------
 // tw.help: { mode: 'pos' | 'dir' | null (what the next map click sets), pos, aims: [[lon, lat], ...] }
