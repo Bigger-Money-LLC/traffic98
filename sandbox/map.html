@@ -128,6 +128,7 @@
         <label><input type="checkbox" id="vBld" checked><label for="vBld">3D buildings</label></label>
         <label><input type="checkbox" id="vTer"><label for="vTer">Terrain (hills)</label></label>
         <label><input type="checkbox" id="vRoad" checked><label for="vRoad">Road speed</label></label>
+        <label title="Street names written along the roads of the simulated area"><input type="checkbox" id="vNames" checked><label for="vNames">Road names</label></label>
         <label title="Public DOT / city traffic cameras worldwide"><input type="checkbox" id="vCams" checked><label for="vCams">Traffic cams</label></label>
         <span style="grid-column: 1 / -1; color: #404040">&nbsp;&nbsp;&nbsp;&nbsp;yellow = live video, white = photo, green = lined up by you, blue = auto only</span>
         <label style="grid-column: 1 / -1" title="Every calibrated live camera in view laid on the map at once. Zoomed in, the cameras in view are always started and calibrated in the background so opening one is instant; this only decides whether they're all shown."><input type="checkbox" id="vProjAll" checked><label for="vProjAll">Project all cams in view</label></label>
@@ -351,6 +352,15 @@ map.once('style.load', async () => {
     paint: { 'fill-extrusion-color': ['get', 'c'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.95 } });
   map.addLayer({ id: 'bld', type: 'fill-extrusion', source: 'bld',
     paint: { 'fill-extrusion-color': '#d8d0c0', 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.8 } });
+  // street names along the simulated roads (white on a dark halo reads on the aerial; upright text stays readable
+  // when the map is tilted to match a camera)
+  map.addSource('roadNames', { type: 'geojson', data: FC([]) });
+  map.addLayer({ id: 'roadNames', type: 'symbol', source: 'roadNames', minzoom: 13,
+    layout: { visibility: localStorage.getItem('t98:names') === '0' ? 'none' : 'visible', 'symbol-placement': 'line', 'symbol-spacing': 350,
+      'text-field': ['get', 'n'], 'text-font': ['Noto Sans Regular'], 'text-pitch-alignment': 'viewport', 'text-max-angle': 35,
+      'text-size': ['interpolate', ['linear'], ['zoom'], 13, ['+', 9, ['get', 'r']], 19, ['+', 13, ['*', 2, ['get', 'r']]]],
+      'symbol-sort-key': ['-', 10, ['get', 'r']] },
+    paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,0.85)', 'text-halo-width': 1.6 } });
   map.addSource('closed', { type: 'geojson', data: FC([]) });
   map.addLayer({ id: 'closed', type: 'line', source: 'closed', paint: { 'line-color': '#ff2020', 'line-width': 4, 'line-dasharray': [1, 1] } });
   map.addSource('livePts', { type: 'geojson', data: FC([]) });
@@ -447,6 +457,33 @@ function loadArea(d) {
     }
   }
   map.getSource('roads').setData(FC(feats));
+  // names along the roads. The network is split at every intersection, and one city block is usually too short to fit
+  // a label, so same-name pieces are chained end to end into long lines first. Unnamed pieces carry their class
+  // ('residential', 'service') as the name in osm.js - not names, skipped.
+  const byName = new Map();
+  for (const e of net.list) {
+    const key = e.id.slice(0, -1);
+    if (!e.name || e.name === e.cls || byName.get('#' + key)) continue;
+    byName.set('#' + key, 1);
+    const n = e.ref && e.name !== e.ref && e.rank >= 4 ? `${e.name} (${e.ref})` : e.name;
+    if (!byName.has(n)) byName.set(n, { r: Math.min(2, e.rank >> 1), segs: [] });
+    byName.get(n).segs.push(feats[A.edgeFeat[key]].geometry.coordinates);
+  }
+  const nf = [], K = (c) => c[0].toFixed(6) + ',' + c[1].toFixed(6);
+  for (const [n, g] of byName) {
+    if (n[0] === '#') continue;
+    const left = new Set(g.segs.map((_, i) => i)), ends = new Map();
+    g.segs.forEach((c, i) => [K(c[0]), K(c[c.length - 1])].forEach((k) => (ends.get(k) || ends.set(k, []).get(k)).push(i)));
+    const take = (k) => { const i = (ends.get(k) || []).find((q) => left.has(q)); if (i === undefined) return null; left.delete(i); const c = g.segs[i]; return K(c[0]) === k ? c : c.slice().reverse(); };
+    while (left.size) {
+      const i0 = left.values().next().value; left.delete(i0);
+      let line = g.segs[i0].slice(), c;
+      while ((c = take(K(line[line.length - 1])))) line = line.concat(c.slice(1));
+      while ((c = take(K(line[0])))) line = c.slice(1).reverse().concat(line);   // c starts at line[0]: prepend it reversed
+      nf.push({ type: 'Feature', properties: { n, r: g.r }, geometry: { type: 'LineString', coordinates: line } });
+    }
+  }
+  if (map.getSource('roadNames')) map.getSource('roadNames').setData(FC(nf));
   // zoomed in: one line per lane (offset to where its cars drive) so a 6-lane freeway reads as 6 lanes, each colored by
   // its own speed. Offsets/widths are meters -> pixels for this latitude (512 px tiles).
   const lf = [];
@@ -1152,6 +1189,8 @@ $('vAerial').onchange = () => { for (const l of ['world', 'aerial']) map.setLayo
 $('vCams').onchange = () => { for (const l of ['camClu', 'camCluN', 'camPt']) map.setLayoutProperty(l, 'visibility', $('vCams').checked ? 'visible' : 'none'); camStat(); };
 $('camNear').onclick = nearestCam;
 map.on('moveend', () => camStat());
+$('vNames').checked = localStorage.getItem('t98:names') !== '0';
+$('vNames').onchange = () => { localStorage.setItem('t98:names', $('vNames').checked ? '1' : '0'); if (map.getLayer('roadNames')) map.setLayoutProperty('roadNames', 'visibility', $('vNames').checked ? 'visible' : 'none'); };
 $('vBld').onchange = () => map.setLayoutProperty('bld', 'visibility', $('vBld').checked ? 'visible' : 'none');
 $('vTer').onchange = () => map.setTerrain($('vTer').checked ? { source: 'dem', exaggeration: 1.0 } : null);
 // Win98 title buttons. Minimize only ever minimizes; the way back is Restore (on the main window the middle button,
@@ -1420,6 +1459,7 @@ const MENUS = {
     ['3D buildings', () => tog('vBld'), '', false, $('vBld').checked],
     ['Terrain (hills)', () => tog('vTer'), '', false, $('vTer').checked],
     ['Road speed colors', () => tog('vRoad'), '', false, $('vRoad').checked],
+    ['Road names', () => tog('vNames'), '', false, $('vNames').checked],
     ['Traffic cameras', () => tog('vCams'), '', false, $('vCams').checked],
     ['Project all cams in view', () => tog('vProjAll'), '', false, $('vProjAll').checked],
     '-',
