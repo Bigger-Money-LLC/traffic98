@@ -1162,6 +1162,15 @@ function bankRef(s, v, onlyMissing = false) {
 // Re-aim from the reference bank (ENGINE.md L0). Tries this camera's views that have a reference picture - the one for
 // the current light (day/night) first, hand-set views first - and takes the strongest confident match, or null.
 // Runs the same matcher as Snap (snapweb.js, on this device), so PC and phone re-aim identically.
+// A reference picture saved at calibration time is the calibrated view by construction. One filled in later (a hand-set
+// view seen live hours or days after) is trusted only if it clearly matches the view's fingerprint: same aim, no shift.
+function refTrusted(c, rgba, W, H) {
+  const r = Object.values(c.v.refs).find((q) => q && q.u === c.u);
+  if (r && r.at && c.v.t && r.at - c.v.t < 600e3) return true;
+  if (!c.v.thumb) return false;
+  const m = moveCheck(thumbUnpack(c.v.thumb), thumbOf(rgba, W, H, bannerTop(rgba, W, H)), c.v.base || 1);
+  return !m.moved && !(m.dx || m.dy) && m.same >= 0.6 * (c.v.base || 1);
+}
 async function relocFromBank(s, fr) {
   const slot = sunAlt(s.cam.lon, s.cam.lat) < -4 ? 'night' : 'day', other = slot === 'day' ? 'night' : 'day', C = [];
   s.views.forEach((v, i) => { if (!v || !v.cam || !v.refs || (v.via === 'weak' && !v.manual)) return;   // never chain off an aim nobody trusts
@@ -1179,6 +1188,7 @@ async function relocFromBank(s, fr) {
     const cv = document.createElement('canvas'); cv.width = fr.W; cv.height = fr.H;
     const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
     const rgba = g.getImageData(0, 0, fr.W, fr.H).data, gp = toXYp(c.v.cam.lon, c.v.cam.lat);
+    if (!refTrusted(c, rgba, fr.W, fr.H)) { console.log('reloc skip (picture not clearly this view)', c.u); continue; }
     const p = { x: gp.x, y: gp.y, h: c.v.cam.h, yaw: c.v.cam.yaw, pitch: c.v.cam.pitch, roll: c.v.cam.roll || 0, f: c.v.cam.f * fr.W / (c.v.W || fr.W / fr.k) };
     let r; try { r = await T98Snap.reloc({ W: fr.W, H: fr.H, ref: { rgba, top: bannerTop(rgba, fr.W, fr.H), p }, live: { rgba: fr.rgba, top: fr.top } }); }
     catch (err) { console.warn('reloc', err.message || err); return best; }
@@ -1213,14 +1223,17 @@ async function ptzTick(s = tw) {
     P.first = null;
     if (b.best > b.same + 0.08 && (b.dx || b.dy)) return;   // it moved while we were looking: try again
     P.ref = th; P.base = Math.max(0.15, b.same); P.touchT = Date.now() - PZ.TOUCH + 5000;   // touch-up ~5 s after settling
-    const v = s.views[s.vi]; if (v) { v.thumb = thumbPack(th); v.base = P.base; bankRef(s, v); saveViews(s); }
+    const v = s.views[s.vi];
+    // reference picture only right after a calibration: a view saved without a fingerprint, reopened later, may be
+    // showing some other aim now, and a wrong picture paired with this pose would re-aim confidently wrong
+    if (v) { v.thumb = thumbPack(th); v.base = P.base; if (Date.now() - (v.t || 0) < 600e3) bankRef(s, v); saveViews(s); }
     return;
   }
   const m = moveCheck(P.ref, th, P.base);
   if (!P.held && !m.moved) {
     P.moving = 0;
     const vh = s.views[s.vi];   // a hand-set view seen live at its own aim: bank its day/night picture if it has none yet
-    if (vh && vh.manual && vh.thumb && !m.moved) bankRef(s, vh, true);
+    if (vh && vh.manual && vh.thumb && !m.moved && !(m.dx || m.dy) && m.same >= 0.6 * P.base) bankRef(s, vh, true);   // a clear same-view match only: a wrong picture would re-aim confidently wrong
     if (Date.now() - P.touchT > PZ.TOUCH) { P.touchT = Date.now(); P.busy = true; try { await touchUp(s, fr); } finally { P.busy = false; } }
     return;
   }
