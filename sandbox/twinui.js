@@ -85,7 +85,7 @@ const tw = { cam: null, pairs: [], pend: null, fit: null, view: null, calib: fal
   camP: null, autoP: null, pins: [], lines: [], run: 0,
   views: [], vi: -1, ptz: newPtz(), move: false, marks: [], mdrag: null, madd: false, adj: false,
   trim: null, trimMode: false, tdrag: null };
-function newPtz() { return { ref: null, base: 0, moving: 0, last: null, busy: false, held: null, touchT: 0 }; }
+function newPtz() { return { ref: null, base: 0, moving: 0, last: null, busy: false, held: null }; }
 const say = (s, m) => { if (s === tw) autoMsg(m); else s.msg = m; };
 
 // Camera-window menu bar, same Win9x mechanism as the main window's (map.html MENUS/showMenu/wireMenu):
@@ -307,6 +307,12 @@ function setCamModel(p, W, H, save = true, s = tw) {
   const Hi = camHi(p, W, H), Hm = twInv(Hi);
   s.fit = { H: Hm, Hi, rms: 0, err: [0], model: true };
   s.view = { Hi, W, H, cut: horizonCut(s.fit, W, H) };
+  // last line of defence: a MACHINE aim that puts the camera far from its listed spot is a bug (plane shift, wrong
+  // basin), never a real move - show it but don't store it. Hand work (move/adjust/help, manual views) is trusted.
+  if (save && s.cam && s.cam.lon != null && !(s.views[s.vi] && s.views[s.vi].manual) && !(s === tw && (tw.move || tw.adj || tw.help || tw.calib))) {
+    const g = toXYp(s.cam.lon, s.cam.lat);
+    if (Math.hypot(p.x - g.x, p.y - g.y) > 300) { save = false; if (s === tw) autoMsg('That aim put the camera far from its listed spot - not saved.'); }
+  }
   if (save && s.cam) {
     const LL = (q) => { const [lon, lat] = osmLonLat(A.proj, q.x, q.y); return { ...q, x: undefined, y: undefined, lon, lat }; };
     const cur = { cam: LL(p), auto: s.autoP ? LL(s.autoP) : null, pins: s.pins.map((q) => ({ img: q.img, ll: osmLonLat(A.proj, q.gnd[0], q.gnd[1]) })), W, H };
@@ -330,7 +336,7 @@ function saveViews(s = tw) {
   if (keep.size < s.views.length) { const cur = s.views[s.vi]; s.views = s.views.filter((_, i) => keep.has(i)); s.vi = s.views.indexOf(cur);
     if (s.ptz && s.ptz.prev != null) s.ptz.prev = null; }   // Undo aim index no longer valid
   localStorage.setItem('twin:' + s.cam.name, JSON.stringify({ cam: v.cam, auto: v.auto, pins: v.pins, W: v.W, H: v.H, vi: s.vi, manual: !!v.manual, swings: s.swings || null, trim: s.trim || null,
-    views: s.views.map((q) => ({ cam: q.cam, auto: q.auto, pins: q.pins, W: q.W, H: q.H, thumb: q.thumb, base: q.base, t: q.t, manual: !!q.manual, refs: q.refs || null, via: q.via || undefined, a0: q.a0 || undefined })),
+    views: s.views.map((q) => ({ cam: q.cam, auto: q.auto, pins: q.pins, W: q.W, H: q.H, thumb: q.thumb, base: q.base, t: q.t, manual: !!q.manual, refs: q.refs || null, via: q.via || undefined })),
     at: [s.cam.lon, s.cam.lat], ok: !!s.ok, savedT: Date.now() }));
   if (s === tw && typeof camMarks === 'function') camMarks();   // recolour this camera's map icon
   if (typeof sharedCalSync === 'function') sharedCalSync();   // PC: keep data/shared-calib.json current (sharedcal.js)
@@ -567,7 +573,7 @@ function adjOpen(on) {
 }
 function adjApply(save) {   // sliders -> pose -> live rebuild (coalesced to one per frame while dragging)
   const p = tw.camP, V = tw.view; if (!tw.adj || !p || !V) return;
-  const v = tw.views[tw.vi]; if (v) v.manual = true;   // hand-set aim: the auto touch-up must never overwrite it
+  const v = tw.views[tw.vi]; if (v) v.manual = true;   // hand-set aim: machine re-aims never overwrite it
   for (const k in ADJ) { const a = ADJ[k], v = +$(a.el).value; a.set(p, v, V); $(a.lab).textContent = a.fmt(v); }
   if (save) { setCamModel(p, V.W, V.H, true); const w = tw.views[tw.vi]; if (w) w.manual = true; saveViews(tw); return; }
   if (adjPend) return;
@@ -647,7 +653,7 @@ async function snapAim() {
     if (!r.ok) { msg(`Snap couldn't lock on (${r.inliers} matching points, needs 20). Get the sliders closer - especially Direction and Zoom - and try again.`); return; }
     snapPrev = { ...p };
     const q = r.p; Object.assign(p, { x: q.x, y: q.y, h: q.h, yaw: q.yaw, pitch: q.pitch, roll: q.roll, f: q.f / k });
-    const v = tw.views[tw.vi]; if (v) v.manual = true;   // treat like a hand-set aim: the auto touch-up won't overwrite it
+    const v = tw.views[tw.vi]; if (v) v.manual = true;   // treat like a hand-set aim
     if (pg !== PLANE_GEN) return msg('The map area changed during Snap - try again.');
     setCamModel(p, V.W, V.H, true); adjSync(); $('twAdjSnapUndo').disabled = false;
     msg(`Snapped: ${r.inliers} matching points (${(r.ms / 1000).toFixed(0)} s)${r.inliers < 40 ? ' - weak lock, check it by eye' : ''}. Undo snap if it looks worse.`);
@@ -1021,9 +1027,10 @@ function twinStatus() {
 // ---------- PTZ watch ----------
 // Works on any camera state s: the window's camera (tw, video #camV) and every camera camfleet.js keeps running
 // (s.v = its own hidden video). Each second: fingerprint the picture; a move holds the ground picture, then the
-// camera's known views are tried, then a full re-aim from the road paint (split over the worker pool). Once a minute a
-// steady view gets a touch-up so a preset that came back a little off (too small for the move detector) is corrected.
-const PZ = { W: 320, TOUCH: 60000 };   // analysis size (width; height follows the video); touch-up period
+// camera's known views are tried, then a full re-aim from the road paint (split over the worker pool). A preset that
+// comes back is left alone: measured on real feeds it lands within ~0.1 deg, far finer than a paint fit can tell
+// (a periodic paint touch-up random-walked good aims 2-5 deg off, so it was removed).
+const PZ = { W: 320 };   // analysis size (width; height follows the video)
 const vidOf = (s) => (s === tw ? $('camV') : s.v);
 function grabFrame(s = tw) {
   const v = vidOf(s); if (!v || v.readyState < 2 || !v.videoWidth) return null;
@@ -1085,7 +1092,7 @@ map.on('click', (e) => {
   const p = tw.camP, g = toXYp(e.lngLat.lng, e.lngLat.lat);
   pointOpen(false);
   if (Math.hypot(g.x - p.x, g.y - p.y) < 3) return autoMsg('That click is on the camera itself - click further out along the road it looks down.');
-  const v = tw.views[tw.vi]; if (v) v.manual = true;   // aim set by hand: the auto touch-up never overwrites it
+  const v = tw.views[tw.vi]; if (v) v.manual = true;   // aim set by hand
   const q = { ...p, yaw: Math.atan2(g.y - p.y, g.x - p.x) };
   setCamModel(q, tw.view.W, tw.view.H);
   if (tw.adj) adjSync();
@@ -1226,7 +1233,7 @@ async function ptzTick(s = tw) {
     const b = thumbCompare(P.first.th, th);
     P.first = null;
     if (b.best > b.same + 0.08 && (b.dx || b.dy)) return;   // it moved while we were looking: try again
-    P.ref = th; P.base = Math.max(0.15, b.same); P.touchT = Date.now() - PZ.TOUCH + 5000;   // touch-up ~5 s after settling
+    P.ref = th; P.base = Math.max(0.15, b.same);
     const v = s.views[s.vi];
     // reference picture only right after a calibration: a view saved without a fingerprint, reopened later, may be
     // showing some other aim now, and a wrong picture paired with this pose would re-aim confidently wrong
@@ -1238,7 +1245,6 @@ async function ptzTick(s = tw) {
     P.moving = 0;
     const vh = s.views[s.vi];   // a hand-set view seen live at its own aim: bank its day/night picture if it has none yet
     if (vh && vh.manual && vh.thumb && !m.moved && !(m.dx || m.dy) && m.same >= 0.6 * P.base) bankRef(s, vh, true);   // a clear same-view match only: a wrong picture would re-aim confidently wrong
-    if (Date.now() - P.touchT > PZ.TOUCH) { P.touchT = Date.now(); P.busy = true; try { await touchUp(s, fr); } finally { P.busy = false; } }
     return;
   }
   if (!P.held) {   // two readings in a row (a bus filling the picture is one)
@@ -1258,25 +1264,6 @@ async function ptzTick(s = tw) {
   if (++P.still < 2) return;
   P.busy = true;
   try { await reAim(fr, th, s); } finally { P.busy = false; }
-}
-async function touchUp(s, fr) {   // small aim correction on a steady view; kept only if the paint clearly agrees
-  const v0 = s.views[s.vi];
-  if (v0 && v0.manual) return;   // an aim set by hand belongs to the user: the machine never corrects it away
-  if (v0 && v0.via === 'bank') return;   // re-aimed from a hand-set view's picture: already finer than the paint can say
-  const cam = s.cam, p = s.camP, vi = s.vi, pg = PLANE_GEN;
-  let G; try { G = await groundFor(cam, p); } catch (err) { return; }
-  const res = await ptzCall({ type: 'touch', G, rgba: fr.rgba, W: fr.W, H: fr.H, top: fr.top, p: scaleCam(p, fr.k) });
-  if (s.cam !== cam || s.camP !== p || s.vi !== vi || pg !== PLANE_GEN || s.ptz.held || !res.ok || !res.r.moved) return;
-  const q = scaleCam(res.r.p, 1 / fr.k), D = 180 / Math.PI, ang = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) * D;
-  const dy = ang(q.yaw, p.yaw), dp = Math.abs(q.pitch - p.pitch) * D, dz = Math.abs(q.f / p.f - 1) * 100;
-  // touch-ups chain, so small errors add up: every one is measured against the view's first aim (a0), never just the
-  // last one, and a picture wider than any traffic camera can see is never taken (that drift is how zoom ran away)
-  const a0 = (v0 && v0.a0) || { yaw: p.yaw, pitch: p.pitch, f: p.f }, fov = 2 * Math.atan(fr.W / fr.k / 2 / q.f) * D;
-  if (fov < 8 || fov > 120 || ang(q.yaw, a0.yaw) > 4 || Math.abs(q.pitch - a0.pitch) * D > 4 || Math.abs(q.f / a0.f - 1) > 0.15) return;
-  const v = s.views[s.vi], keep = v && { thumb: v.thumb, base: v.base, refs: v.refs, via: v.via, a0 };
-  setCamModel(q, Math.round(fr.W / fr.k), Math.round(fr.H / fr.k), true, s);
-  if (keep) { Object.assign(s.views[s.vi], keep); s.ptz.ref = keep.thumb ? thumbUnpack(keep.thumb) : null; s.ptz.base = keep.base || 0; saveViews(s); }
-  say(s, `Touched up the aim from the road paint (heading ${dy.toFixed(1)} deg, tilt ${dp.toFixed(1)} deg, zoom ${dz.toFixed(0)}%).`);
 }
 function knownView(th, skip = -1, s = tw) {   // best-matching saved view of this camera, or -1
   let bi = -1, bs = -1;
@@ -1301,7 +1288,7 @@ async function reAim(fr, th, s = tw) {
     fr = f2; th = t2; bi = knownView(th, -1, s);
   }
   if (bi >= 0) {
-    const was = s.vi; useView(bi, false, s); P.prev = was; P.touchT = Date.now() - PZ.TOUCH + 3000;   // preset back: check it landed exactly
+    const was = s.vi; useView(bi, false, s); P.prev = was;
     holdView(false, s); if (win) $('twPtzBox').hidden = bi === was;
     say(s, `The camera moved back to a view it had before - using that view's saved calibration.`);
     return;
@@ -1315,7 +1302,7 @@ async function reAim(fr, th, s = tw) {
     P.prev = s.vi; s.vi = -1; s.pins = []; s.autoP = q;
     if (pg !== PLANE_GEN) return;   // area switched mid re-aim: the next tick redoes it in the new plane
     setCamModel(q, Math.round(fr.W / fr.k), Math.round(fr.H / fr.k), true, s);
-    s.views[s.vi].via = 'bank'; pinView(th, s); P.touchT = Date.now();
+    s.views[s.vi].via = 'bank'; pinView(th, s);
     if (win) { $('twPtzBox').hidden = false; }
     holdView(false, s);
     const D = 180 / Math.PI, fp = from.cam;
@@ -1346,7 +1333,7 @@ async function reAim(fr, th, s = tw) {
   if (pg !== PLANE_GEN) return;   // area switched mid re-aim: the next tick redoes it in the new plane
   P.prev = s.vi; s.vi = -1; s.pins = []; s.autoP = q;
   setCamModel(q, Math.round(fr.W / fr.k), Math.round(fr.H / fr.k), true, s);
-  s.views[s.vi].via = r.fit < 0.35 ? 'weak' : 'paint'; pinView(th, s); P.touchT = Date.now();
+  s.views[s.vi].via = r.fit < 0.35 ? 'weak' : 'paint'; pinView(th, s);
   if (r.fit < 0.35) {   // not confident: new view entry; the user bends it by hand (Adjust view...), twin not restarted
     say(s, `The camera moved and the road paint doesn't line up well enough to re-aim by itself (${Math.round(r.fit * 100)}% of the paint matched). Adjust view... to bend it onto the paint, or press Auto calibrate.`);
     if (win) { $('twPtzBox').hidden = false; }

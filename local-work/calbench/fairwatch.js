@@ -79,7 +79,11 @@ setInterval(() => { if (tw.ptz && tw.ptz.gaveUp && !tw.ptz.__gu) tw.ptz.__gu = D
       if (e.img) { const f = `${fn}_f${String(++nfr).padStart(4, '0')}.jpg`; fs.writeFileSync(path.join(FR, f), Buffer.from(e.img.split(',')[1], 'base64')); e.img = f; }
       log(e);
       if (e.k === 'msg' && /^Re-aimed|Touched|Could not/.test(e.m) && nshot < 150) {
-        await sleep(1500);   // let the overlay redraw
+        // look straight down on the camera's ground picture so alignment with the aerial can be judged
+        await ev(`void (()=>{const p=tw.camP;if(!p)return;const c=osmLonLat(A.proj,p.x+Math.cos(p.yaw)*45,p.y+Math.sin(p.yaw)*45);if($('vBld').checked)$('vBld').click();
+          map.jumpTo({center:c,zoom:18.4,pitch:0,bearing:0});const w=$('cam');if(w){w.style.left='auto';w.style.right='4px';w.style.top='4px';}
+          const m=document.querySelector('.window');if(m&&m!==w)m.style.display='none';})()`).catch(() => {});
+        await sleep(4000);   // tiles + overlay redraw
         try { const b = await ev(`JSON.stringify($('cam').getBoundingClientRect())`).then(JSON.parse);
           const s = await send('Page.captureScreenshot', { format: 'jpeg', quality: 60 }, sid); void b;
           const f = `${fn}_${String(++nshot).padStart(3, '0')}.jpg`; fs.writeFileSync(path.join(SHOT, f), Buffer.from(s.data, 'base64')); log({ k: 'shot', f });

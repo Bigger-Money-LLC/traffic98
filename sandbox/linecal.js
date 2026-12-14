@@ -238,14 +238,6 @@ function lineCalibrate(G, V, p0, o = {}) {
 }
 // score a given camera the same way lineCalibrate reports it (for "is the saved calibration still right?")
 function lineScore(G, V, p) { const S = lineSetup(G, V, p.x, p.y), parts = {}; const cost = lineCost(p, { ...S, ...S.full }, 6, parts); return { cost, fit: lineFit(p, S), ...parts }; }
-// Small correction of a known aim: a PTZ preset that doesn't come back exactly, or a slow drift too small for the
-// move detector (< ~1 deg). Position/height locked, heading/tilt +-3 deg, zoom +-15%. Taken only when it explains the
-// paint clearly better than the current aim, so a good calibration is left alone.
-function lineTouchUp(G, V, p) {
-  const before = lineScore(G, V, p), r = lineCalibrate(G, V, p, { lock: true, yawSpan: 3, pitchSpan: 3, zoomSpan: 1.15, polish: 4 });
-  const ok = !!r && r.cost < before.cost - 0.03 && r.fit >= before.fit;
-  return { p: ok ? r.p : p, moved: ok, before: before.cost, after: r ? r.cost : before.cost, fit: ok ? r.fit : before.fit };
-}
 // the full-circle re-aim split into n heading slices that run side by side (one per worker); lowest cost wins
 const aimSlices = (n) => Array.from({ length: n }, (_, k) => ({ off: ((-180 + (360 / n) * (k + 0.5)) * Math.PI) / 180, span: 180 / n }));
 
@@ -310,5 +302,5 @@ if (typeof module !== 'undefined') {
   const AC_ = require('./autocal.js');
   Object.assign(globalThis, { camProj: AC_.camProj, nelderMead: AC_.nelderMead });
   if (typeof btoa === 'undefined') Object.assign(globalThis, { btoa: (s) => Buffer.from(s, 'binary').toString('base64'), atob: (s) => Buffer.from(s, 'base64').toString('binary') });
-  module.exports = { bannerTop, moveCheck, LC, features, distT, prepVideo, videoFeatures, groundFeatures, lineCost, lineFit, lineCalibrate, lineScore, lineTouchUp, aimSlices, lineSetup, camRay, groundMap, thumbOf, thumbCompare, thumbPack, thumbUnpack, TH, sobel };
+  module.exports = { bannerTop, moveCheck, LC, features, distT, prepVideo, videoFeatures, groundFeatures, lineCost, lineFit, lineCalibrate, lineScore, aimSlices, lineSetup, camRay, groundMap, thumbOf, thumbCompare, thumbPack, thumbUnpack, TH, sobel };
 }

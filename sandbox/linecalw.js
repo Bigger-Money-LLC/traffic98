@@ -2,7 +2,6 @@
 //  {type:'ground', rgba, w, h, aff, roads}  -> {ok, G}   aerial mosaic -> road-paint/curb points (local meters)
 //      aff: [a, b, c, d, e, f]: x = a*px + b*py + c, y = d*px + e*py + f. roads: [{pts, hw}] (hw: half width, m)
 //  {type:'aim', G, rgba, W, H, p0, o}      -> {ok, r}   one video frame + ground points -> camera
-//  {type:'touch', G, rgba, W, H, p}        -> {ok, r}   small correction of a known aim (lineTouchUp)
 importScripts('autocal.js', 'linecal.js');
 function roadMask(roads, x0, y0, n, res) {
   const M = new Uint8Array(n * n);
@@ -29,8 +28,6 @@ onmessage = (e) => {
     } else if (m.type === 'aim') {
       const V = videoFeatures(m.rgba, m.W, m.H, m.top);
       postMessage({ ok: true, r: lineCalibrate(m.G, V, m.p0, m.o), feats: V.pts.length });
-    } else if (m.type === 'touch') {
-      postMessage({ ok: true, r: lineTouchUp(m.G, videoFeatures(m.rgba, m.W, m.H, m.top), m.p) });
     } else if (m.type === 'score') {
       postMessage({ ok: true, r: lineScore(m.G, videoFeatures(m.rgba, m.W, m.H, m.top), m.p) });
     }
