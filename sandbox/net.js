@@ -28,7 +28,9 @@ const nGauss = (r) => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI *
 const nClamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 function nIdm(v, dv, s, v0, T, s0, a, b) {
   const ss = s0 + Math.max(0, v * T + (v * dv) / (2 * Math.sqrt(a * b)));
-  return a * (1 - Math.pow(v / v0, 4) - Math.pow(ss / Math.max(s, 0.1), 2));
+  // over the desired speed (a lower limit just began, e.g. on an exit ramp): slow at most at comfortable b, not the
+  // raw (v/v0)^4 term, which braked at emergency rate the moment a freeway car entered a 35 mph ramp
+  return a * (1 - Math.min(Math.pow(v / v0, 4), 1 + b / a) - Math.pow(ss / Math.max(s, 0.1), 2));
 }
 
 // ---------- network: base + edits ----------
@@ -445,7 +447,9 @@ function nDrv(S, c) {
   const p = S.p, m = (j) => nClamp(1 + p.spread * c.z[j], 0.5, 1.5), e = S.net.edges[edgeOf(c)];
   let vm = e.vmax || p.vmax;
   const nx = nextEdge(c, 1), ne = nx && S.net.edges[nx];
-  if (ne && ne.vmax && ne.vmax < vm && e.len - c.s < 60) vm = ne.vmax;   // slow down before a lower limit
+  // slow down before a lower limit - but not on the freeway before an exit: drivers leave at speed and slow on the
+  // ramp (pre-slowing in the through lane made a slowdown at every exit)
+  if (ne && ne.vmax && ne.vmax < vm && e.len - c.s < 60 && S.net.flow?.[e.to] !== 'fork') vm = ne.vmax;
   return { v0: vm * m(0), T: p.T * m(1), s0: p.s0 * m(2), a: p.a * m(3), b: p.b * m(4),
     tau: nClamp(p.tau * m(5), 0, N_TAU_MAX) };
 }
@@ -595,11 +599,11 @@ function mayEnter(S, c, J) {
 // Same for a car stuck at the stop line in the wrong lane for its turn (couldn't get over): after 20 s it misses the
 // turn and goes where its lane may go.
 const REROUTE_WAIT = 60, WRONG_LANE_WAIT = 20;
-function rerouteIfGridlocked(S, c, J) {
+function rerouteIfGridlocked(S, c, J, miss = false) {
   const net = S.net, [lo, hi] = laneRange(net, J.inEdge, J.outEdge), wrong = J.inLane < lo || J.inLane > hi;
   if (!wrong && exitRoom(S, J.node, J.outEdge, c.len, J.outLane)) { c.claim.fullSince = undefined; return false; }
   c.claim.fullSince ??= S.t;
-  if (S.t - c.claim.fullSince < (wrong ? WRONG_LANE_WAIT : REROUTE_WAIT)) return false;
+  if (!miss && S.t - c.claim.fullSince < (wrong ? WRONG_LANE_WAIT : REROUTE_WAIT)) return false;
   const back = net.edges[J.inEdge].from, k = c.route.indexOf(J.inEdge, c.ri);
   if (k < 0) return false;
   for (const o of net.outs[J.node]) {
@@ -636,7 +640,7 @@ function stepNet(S) {
     const d = nDrv(S, c);
     const lag = Math.min(Math.round(d.tau / dt), NH - 1, S.k), h = (S.k - lag) % NH;
     const myMoved = c.odo - c.ho[h], ov = c.hv[h];   // driver acts on what it saw tau ago
-    let acc = d.a * (1 - Math.pow(ov / d.v0, 4)), why = 'free', lead = null, at = null;
+    let acc = d.a * (1 - Math.min(Math.pow(ov / d.v0, 4), 1 + d.b / d.a)), why = 'free', lead = null, at = null;
 
     const LD = netLeaderOf(S, c);
     if (LD) {
@@ -671,7 +675,13 @@ function stepNet(S) {
         else if (sig === 'Y') c.claim.go = c.claim.go && edge < (c.v * c.v) / (2 * 3);
         else c.claim.go = mustGo || (!wrong && mayEnter(S, c, J));
       }
-      if (!c.claim.go && S.reroute && !c.loop && c.v < 0.5 && sig !== 'R' && sig !== 'Y' && rerouteIfGridlocked(S, c, J)) {
+      // freeway exit / split (flow fork) reached in the wrong lane: real drivers don't stop on the freeway to wait
+      // for a gap - they miss the exit and carry on, re-planning from the road their lane leads to. Decided at the
+      // last point they could still stop, so lane changing gets every chance first.
+      const missIt = wrong && !c.claim.go && S.reroute && !c.loop && net.flow?.[J.node] === 'fork' && c.v > 0.5 &&
+        stopAt < (c.v * c.v) / (2 * d.b) + 5 && rerouteIfGridlocked(S, c, J, true);
+      if (missIt) { S.missedExits = (S.missedExits || 0) + 1; }
+      else if (!c.claim.go && S.reroute && !c.loop && c.v < 0.5 && sig !== 'R' && sig !== 'Y' && rerouteIfGridlocked(S, c, J)) {
         acc = Math.min(acc, -2); why = 'junction'; at = J.node;   // hold still; new plan: ask the junction again next step
       } else if (!c.claim.go) {
         const a2 = nIdm(ov, ov, stopAt + myMoved, d.v0, d.T, 0.5, d.a, d.b);
@@ -687,7 +697,7 @@ function stepNet(S) {
         }
         // take turns at turning speed (~25 km/h for a gentle turn, ~15 km/h for a right angle)
         const ta = Math.abs(turnAngle(net, J.inEdge, J.outEdge));
-        if (ta > 0.5) {
+        if (ta > 0.5 && !net.flow?.[J.node]) {
           const vt = ta > 1.2 ? 4.5 : 7, need = (c.v * c.v - vt * vt) / (2 * Math.max(edge, 1));
           if (need > 0.3 && -need < acc) { acc = -need; why = 'turn'; lead = null; }
         }
@@ -806,6 +816,7 @@ function stepNet(S) {
 //    looming reflex handles up to emergency braking, so this can't cause a collision), plus room for the follower's
 //    reaction time
 const LC_LOOK = 200, LC_POLITE = 0.3, LC_THR = 0.3, LC_GAP_T = 0.5;
+const lcWin = (c, k) => Math.min(1200, Math.max(LC_LOOK, k * Math.max(100, c.v * 8) + 100));
 function laneChanges(S) {
   const net = S.net;
   for (const c of S.cars) {
@@ -815,14 +826,18 @@ function laneChanges(S) {
     if (c.claim && (c.claim.inside || (c.claim.go && c.claim.dist < boxOf(S, c.claim.node) / 2 + 20 + c.v * c.v / 3))) continue;
     const fromBox = net.junctions.has(e.from) ? boxOf(S, e.from) / 2 : 0, toBox = net.junctions.has(e.to) ? boxOf(S, e.to) / 2 : 0;
     if (c.s - c.len < fromBox + 3) continue;   // not while still leaving a box
-    const end = laneEnd(S, c, c.lane, LC_LOOK);
+    // how far ahead a driver starts moving over for an exit / lane drop: ~8 s per lane to cross at speed (a freeway
+    // driver three lanes from the exit starts ~800 m out, like the 1/2-mile signs), never under LC_LOOK. A flat 200 m
+    // had exiting cars reach the gore in the wrong lane and stop on the freeway to wait for a gap.
+    let end = laneEnd(S, c, c.lane, lcWin(c, n - 1));
+    if (end && end.dist > lcWin(c, end.l < end.lo ? end.lo - end.l : end.l - end.hi)) end = null;
     // not inside the box ahead; a forced merge may still happen while waiting right at the stop line
     if (e.len - c.s < (toBox ? toBox + (end ? -0.5 : 0.2) : 0.5)) continue;
     let tries;
     if (end) tries = [c.lane + (end.l < end.lo ? 1 : -1)];
     else if ((S.k + c.id) % 10 === 0 && S.t - c.lcT > 4) tries = [c.lane + 1, c.lane - 1];
     else continue;
-    const d = nDrv(S, c);
+    const d = nDrv(S, c), W = end ? lcWin(c, end.l < end.lo ? end.lo - end.l : end.l - end.hi) : LC_LOOK;
     for (const tl of tries) {
       if (tl < 0 || tl >= n) continue;
       const arr = S.on[laneKey(eid, tl)] || [];
@@ -832,7 +847,7 @@ function laneChanges(S) {
       const FD = i < arr.length ? { F: arr[i], gap: c.s - c.len - arr[i].s } : behindInLane(S, eid, tl, c.s - c.len);
       if (LD && LD.L === c) continue;
       // urgency 0..1 as the end nears; stopped at the end, the wait relaxes it further
-      const u = end ? nClamp(1 - end.dist / LC_LOOK, 0, 1) : 0;
+      const u = end ? nClamp(1 - end.dist / W, 0, 1) : 0;
       const bsafe = end ? 2 + 3 * u + (c.v < 0.5 ? 1 : 0) : 2;
       const need = (vb, va, g) => (vb > va ? (vb * vb - va * va) / (2 * Math.max(g - 1, 0.05)) : 0);
       if (LD && (LD.gap < 1 || need(c.v, LD.L.v, LD.gap) > bsafe)) continue;
@@ -842,7 +857,7 @@ function laneChanges(S) {
         if (nIdm(FD.F.v, FD.F.v - c.v, FD.gap, fd.v0, fd.T, fd.s0, fd.a, fd.b) < -bsafe) continue;
       }
       if (!end) {   // discretionary: worth it, and not into a lane that can't make my route
-        if (laneEnd(S, c, tl, LC_LOOK)) continue;
+        if (laneEnd(S, c, tl, lcWin(c, 2))) continue;
         const accIn = (L) => (L ? nIdm(c.v, c.v - L.L.v, L.gap, d.v0, d.T, d.s0, d.a, d.b) : d.a * (1 - Math.pow(c.v / d.v0, 4)));
         let gain = accIn(LD) - accIn(netLeaderOf(S, c));
         if (FD) {

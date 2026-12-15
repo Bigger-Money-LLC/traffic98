@@ -1,0 +1,134 @@
+i395_arl: 19 freeway exits, cars 2020 done 3506 coll 0 box 0 wrong 2 stuck>2m 160 lost 136.0 veh-h, at exit forks 19.3 veh-h (62 s)
+  near exit              v/vmax 0.18  n=65006
+  near exit lane0/1      v/vmax 0.66  n=707
+  near exit lane0/2      v/vmax 0.18  n=6810
+  near exit lane0/3      v/vmax 0.31  n=4649
+  near exit lane0/4      v/vmax 0.16  n=14290
+  near exit lane0/5      v/vmax 0.21  n=823
+  near exit lane1/2      v/vmax 0.07  n=6892
+  near exit lane1/3      v/vmax 0.26  n=3955
+  near exit lane1/4      v/vmax 0.19  n=5994
+  near exit lane1/5      v/vmax 0.04  n=952
+  near exit lane2/3      v/vmax 0.19  n=4004
+  near exit lane2/4      v/vmax 0.19  n=6036
+  near exit lane2/5      v/vmax 0.02  n=920
+  near exit lane3/4      v/vmax 0.25  n=5601
+  near exit lane3/5      v/vmax 0.01  n=1661
+  near exit lane4/5      v/vmax 0.04  n=1712
+  near thru              v/vmax 0.18  n=125915
+  near thru lane0/1      v/vmax 0.64  n=1433
+  near thru lane0/2      v/vmax 0.06  n=15553
+  near thru lane0/3      v/vmax 0.27  n=7887
+  near thru lane0/4      v/vmax 0.21  n=9002
+  near thru lane0/5      v/vmax 0.85  n=38
+  near thru lane1/2      v/vmax 0.13  n=15197
+  near thru lane1/3      v/vmax 0.30  n=8306
+  near thru lane1/4      v/vmax 0.19  n=18139
+  near thru lane1/5      v/vmax 0.11  n=1310
+  near thru lane2/3      v/vmax 0.34  n=6852
+  near thru lane2/4      v/vmax 0.21  n=16793
+  near thru lane2/5      v/vmax 0.04  n=2925
+  near thru lane3/4      v/vmax 0.18  n=14222
+  near thru lane3/5      v/vmax 0.02  n=3952
+  near thru lane4/5      v/vmax 0.03  n=4306
+  up exit                v/vmax 0.52  n=12135
+  up thru                v/vmax 0.53  n=23095
+  slow (<50%) near exits, by cause: [
+  [ 'thru: junction wait @ THIS-FORK', 36642 ],
+  [ 'thru: junction wait @ 1364072674', 20318 ],
+  [ 'exit: junction wait @ THIS-FORK', 19920 ],
+  [ 'exit: junction wait @ 1364072674', 8091 ],
+  [ 'thru: junction wait @ 63351596', 6105 ],
+  [ 'thru: red light @ 63351596', 5592 ],
+  [ 'thru: car-following @ 8824593.0f', 4863 ],
+  [ 'thru: red light @ 643337747', 3206 ]
+]
+  top blame junction wait @ 1364072674 6% | junction wait @ 645110665 6% | red light @ 643337747 5% | junction wait @ 643337747 4% | junction wait @ 645155162 4%
+i66_arl: 2 freeway exits, cars 1010 done 2092 coll 0 box 0 wrong 0 stuck>2m 17 lost 54.9 veh-h, at exit forks 1.9 veh-h (34 s)
+  near exit              v/vmax 0.36  n=6493
+  near exit lane0/2      v/vmax 0.61  n=1005
+  near exit lane0/3      v/vmax 0.20  n=3662
+  near exit lane1/2      v/vmax 0.82  n=447
+  near exit lane1/3      v/vmax 0.40  n=877
+  near exit lane2/3      v/vmax 0.53  n=502
+  near thru              v/vmax 0.38  n=12136
+  near thru lane0/2      v/vmax 0.84  n=731
+  near thru lane0/3      v/vmax 0.49  n=1465
+  near thru lane1/2      v/vmax 0.66  n=1442
+  near thru lane1/3      v/vmax 0.26  n=4768
+  near thru lane2/3      v/vmax 0.29  n=3730
+  up exit                v/vmax 0.87  n=2180
+  up thru                v/vmax 0.85  n=4002
+  slow (<50%) near exits, by cause: [
+  [ 'thru: junction wait @ THIS-FORK', 3936 ],
+  [ 'exit: junction wait @ THIS-FORK', 2426 ],
+  [ 'thru: junction wait @ 63330779', 1581 ],
+  [ 'thru: car-following @ 237171474.0f', 839 ],
+  [ 'thru: car-following @ 237172246.0f', 484 ],
+  [ 'exit: red light @ 5278387886', 441 ],
+  [ 'thru: lane drop @ 2451193320', 393 ],
+  [ 'exit: red light @ 63330148', 300 ]
+]
+  top blame junction wait @ 63330779 4% | car-following @ 237171474.0f 3% | red light @ 63330148 3% | red light @ 1661840963 3% | junction wait @ 3413401528 3%
+la_405: 2 freeway exits, cars 1741 done 4695 coll 0 box 0 wrong 0 stuck>2m 114 lost 143.3 veh-h, at exit forks 13.1 veh-h (31 s)
+  near exit              v/vmax 0.16  n=26111
+  near exit lane0/4      v/vmax 0.14  n=3935
+  near exit lane0/6      v/vmax 0.23  n=2332
+  near exit lane1/4      v/vmax 0.10  n=4306
+  near exit lane1/6      v/vmax 0.17  n=3123
+  near exit lane2/4      v/vmax 0.08  n=4203
+  near exit lane2/6      v/vmax 0.29  n=1192
+  near exit lane3/4      v/vmax 0.09  n=4055
+  near exit lane3/6      v/vmax 0.32  n=1074
+  near exit lane4/6      v/vmax 0.32  n=1188
+  near exit lane5/6      v/vmax 0.42  n=703
+  near thru              v/vmax 0.14  n=57485
+  near thru lane0/4      v/vmax 0.14  n=7706
+  near thru lane0/6      v/vmax 0.37  n=1716
+  near thru lane1/4      v/vmax 0.09  n=9423
+  near thru lane1/6      v/vmax 0.35  n=1693
+  near thru lane2/4      v/vmax 0.07  n=10960
+  near thru lane2/6      v/vmax 0.18  n=4234
+  near thru lane3/4      v/vmax 0.08  n=10853
+  near thru lane3/6      v/vmax 0.22  n=3578
+  near thru lane4/6      v/vmax 0.21  n=3445
+  near thru lane5/6      v/vmax 0.24  n=3877
+  up exit                v/vmax 0.80  n=4151
+  up thru                v/vmax 0.79  n=8100
+  slow (<50%) near exits, by cause: [
+  [ 'thru: junction wait @ THIS-FORK', 30462 ],
+  [ 'exit: junction wait @ THIS-FORK', 13205 ],
+  [ 'thru: car-following @ 759190619.0f', 11818 ],
+  [ 'exit: car-following @ 759190619.0f', 5163 ],
+  [ 'thru: junction wait @ 13330131851', 3499 ],
+  [ 'thru: lane drop @ 1380793134', 1625 ],
+  [ 'exit: car-following @ 27335697.0f', 942 ],
+  [ 'thru: junction wait @ 7180401423', 851 ]
+]
+  top blame junction wait @ 13330131851 10% | junction wait @ 7180401423 8% | car-following @ 49285965.0f 8% | red light @ 50782609 8% | junction wait @ 25903392 6%
+houston_katy: 2 freeway exits, cars 875 done 4292 coll 0 box 0 wrong 0 stuck>2m 6 lost 65.0 veh-h, at exit forks 4.9 veh-h (19 s)
+  near exit              v/vmax 0.22  n=11627
+  near exit lane0/5      v/vmax 0.16  n=5315
+  near exit lane1/5      v/vmax 0.24  n=1746
+  near exit lane2/5      v/vmax 0.24  n=2034
+  near exit lane3/5      v/vmax 0.27  n=1711
+  near exit lane4/5      v/vmax 0.39  n=821
+  near thru              v/vmax 0.21  n=24711
+  near thru lane0/5      v/vmax 0.33  n=2064
+  near thru lane1/5      v/vmax 0.19  n=5887
+  near thru lane2/5      v/vmax 0.21  n=5567
+  near thru lane3/5      v/vmax 0.20  n=5620
+  near thru lane4/5      v/vmax 0.22  n=5573
+  up exit                v/vmax 0.73  n=7
+  up thru                v/vmax 0.74  n=17
+  slow (<50%) near exits, by cause: [
+  [ 'thru: junction wait @ THIS-FORK', 10444 ],
+  [ 'thru: car-following @ 125523526.0f', 5178 ],
+  [ 'exit: junction wait @ THIS-FORK', 4950 ],
+  [ 'thru: junction wait @ 1196341588', 3663 ],
+  [ 'exit: car-following @ 125523526.0f', 1168 ],
+  [ 'exit: junction wait @ 1196341588', 863 ],
+  [ 'exit: junction wait @ 1196341086', 705 ],
+  [ 'exit: junction wait @ 611503319', 485 ]
+]
+  top blame car-following @ 125523526.0f 17% | junction wait @ 1196341588 11% | junction wait @ 1196341636 7% | car-following @ 48305531.0f 5% | junction wait @ 611503319 4%
