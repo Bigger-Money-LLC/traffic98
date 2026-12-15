@@ -82,6 +82,7 @@
   .window.float.maxed { display: flex; flex-direction: column; }
   /* phone: the camera window is a sheet docked at the bottom with a small picture, so the map above it
      (where the video is laid onto the roads) stays visible for tuning */
+  #driveFab { display: none; }
   @media (max-width: 760px) and (pointer: coarse) {
     #cam.window.float { max-height: 46dvh; }
     #cam #camV, #cam #camI { width: auto !important; max-width: 100%; height: 20dvh; margin: 0 auto; }
@@ -90,6 +91,16 @@
     body.driving #cam #camBody > :not(#camV):not(#camI) { display: none !important; }
     body.driving #cam #camV, body.driving #cam #camI { width: 100% !important; height: auto; max-height: calc(50dvh - 40px); object-fit: contain; }
     body.driving #cam .window-body { margin: 0 !important; }
+    /* one thumb tap into drive mode; while driving: no control window, a big glanceable bar, big buttons */
+    #driveFab { display: block; position: fixed; left: 12px; bottom: 34px; z-index: 55; width: 76px; height: 76px; min-width: 0;
+      border-radius: 50%; font: bold 18px Tahoma, sans-serif; background: #1a73e8; color: #fff; border: 3px solid #fff;
+      box-shadow: 0 2px 8px rgba(0,0,0,.5); }
+    body.driving #driveFab, body.driving #ctl { display: none !important; }
+    body.driving #driveBar { left: 4px !important; right: 4px; transform: none !important; max-width: none !important;
+      top: calc(4px + env(safe-area-inset-top)) !important; font-size: 17px !important; padding: 6px 8px !important; flex-wrap: wrap; }
+    body.driving #driveBar #drvTxt { flex: 1 1 100%; }
+    body.driving #driveBar button { flex: 1; min-height: 52px; font-size: 17px; font-weight: bold; }
+    body.driving #drvStop { background: #c00000; color: #fff; }
   }
 </style>
 </head>
@@ -1223,6 +1234,7 @@ function winMin(w, body, minBtn, midBtn) {
   return { restore, get min() { return st.min; } };
 }
 const ctlWin = winMin($('ctl'), $('ctlBody'), $('minCtl'), $('maxCtl'));
+if (PHONE()) $('minCtl').click();   // phone: open on the map (title bar stays; tap it to get the controls), Drive button bottom-left
 // Close hides the main window (it holds the menus), leaving a small Traffic98 button to reopen it
 $('xCtl').onclick = () => { $('ctl').hidden = true; $('ctlTask').hidden = false; };
 $('ctlTask').onclick = () => { $('ctlTask').hidden = true; $('ctl').hidden = false; ctlWin.restore(); };

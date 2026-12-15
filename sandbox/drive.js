@@ -68,8 +68,13 @@ if (typeof window !== 'undefined') {
   bar.style.cssText = 'position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:60;max-width:96vw;background:#c0c0c0;border:2px outset #fff;'
     + 'padding:3px 6px;font:12px/1.35 "MS Sans Serif",Tahoma,sans-serif;display:flex;gap:6px;align-items:center;box-shadow:1px 1px 0 #000';
   bar.innerHTML = '<span id="drvTxt" style="white-space:normal"></span><button id="drvRe" style="min-width:0;padding:2px 8px" hidden>Recenter</button>'
-    + '<button id="drvStop" style="min-width:0;padding:2px 8px">Stop</button>';
+    + '<button id="drvCam" style="min-width:0;padding:2px 8px">Cam</button><button id="drvStop" style="min-width:0;padding:2px 8px">Stop</button>';
   document.body.appendChild(bar);
+  // phone: one big thumb button starts drive mode (no menus); map.html CSS shows it only on touch phones
+  const fab = document.createElement('button');
+  fab.id = 'driveFab'; fab.textContent = 'Drive'; fab.title = 'Drive mode: follow my GPS, show the camera ahead';
+  fab.onclick = () => { if (!DRIVE.camAuto) { DRIVE.camAuto = true; localStorage.setItem('t98:driveCam', '1'); } driveStart(); };
+  document.body.appendChild(fab);
 
   function driveMsg() {
     const f = DRIVE.fix, parts = [];
@@ -87,6 +92,7 @@ if (typeof window !== 'undefined') {
     }
     $d('drvTxt').innerHTML = parts.join(' &middot; ');   // only numbers + esc()'d OSM names go in
     $d('drvRe').hidden = !(Date.now() < DRIVE.hold);
+    $d('drvCam').textContent = DRIVE.camAuto ? 'Cam off' : 'Cam on';
   }
 
   function marker() {
@@ -235,6 +241,9 @@ if (typeof window !== 'undefined') {
     driveMsg();
   };
   $d('drvStop').onclick = driveStop;
+  $d('drvCam').onclick = () => { driveCamToggle(); if (!DRIVE.camAuto && DRIVE.camI >= 0) { DRIVE.camI = -1; closeCam(); } };
+  // a home-screen shortcut / bookmark to map.html?drive opens straight into drive mode
+  if (/[?&]drive\b/.test(location.search)) setTimeout(() => fab.onclick(), 1500);
   $d('drvRe').onclick = () => { DRIVE.hold = 0; follow(true); driveMsg(); };
   document.addEventListener('visibilitychange', async () => {   // the wake lock drops when the tab is hidden
     if (DRIVE.on && document.visibilityState === 'visible' && navigator.wakeLock) try { DRIVE.lock = await navigator.wakeLock.request('screen'); } catch (e) {}
