@@ -269,7 +269,9 @@ function fleetTick() {   // once a second: attach a few, govern, keep shown/hidd
       if (localStorage.getItem('twin:' + s.cam.name) !== s.savedAt) { s.view = null; s.camP = null; fleetLoad(s); }
     }
     // drive: yours only; Off for this camera: not drawn, so not streamed either
-    if (fleetAll() && !!s.view && !s.ptz.held && !camOff(s) && (!driveOn() || camManual(s.cam.name))) can.push(s);
+    // a held camera (picture changed, maybe moved) stays drawn, dimmed, until a seen move takes its view away -
+    // dropping it on every rain-scare made it flash on and off
+    if (fleetAll() && !!s.view && !camOff(s) && (!driveOn() || camManual(s.cam.name))) can.push(s);
     else if (s.show || s.under) { s.show = s.under = false; buildProj(s); fleetDim(s); }
   }
   const hide = fleetDeclutter(can);

@@ -86,7 +86,7 @@ const tw = { cam: null, pairs: [], pend: null, fit: null, view: null, calib: fal
   camP: null, autoP: null, pins: [], lines: [], run: 0,
   views: [], vi: -1, ptz: newPtz(), move: false, marks: [], mdrag: null, madd: false, adj: false,
   trim: null, trimMode: false, tdrag: null };
-function newPtz() { return { ref: null, base: 0, moving: 0, last: null, busy: false, held: null }; }
+function newPtz() { return { ref: null, base: 0, alts: [], recent: null, moving: 0, last: null, busy: false, held: null, fa: 0 }; }
 const say = (s, m) => { if (s === tw) autoMsg(m); else s.msg = m; };
 
 // Camera-window menu bar, same Win9x mechanism as the main window's (map.html MENUS/showMenu/wireMenu):
@@ -328,8 +328,8 @@ function setCamModel(p, W, H, save = true, s = tw) {
     const cur = { cam: LL(p), auto: s.autoP ? LL(s.autoP) : null, pins: s.pins.map((q) => ({ img: q.img, ll: osmLonLat(A.proj, q.gnd[0], q.gnd[1]) })), W, H };
     // this view's entry gets the new calibration; its picture fingerprint is retaken (the old one may be from before a move)
     if (s.vi < 0 || !s.views[s.vi]) { s.views.push({}); s.vi = s.views.length - 1; }
-    Object.assign(s.views[s.vi], cur, { thumb: null, base: 0, refs: null, via: undefined, t: Date.now() });
-    s.ptz.ref = null;
+    Object.assign(s.views[s.vi], cur, { thumb: null, base: 0, alts: undefined, refs: null, via: undefined, t: Date.now() });
+    s.ptz.ref = null; s.ptz.alts = []; s.ptz.recent = null;
     saveViews(s);
   }
   if (s === tw) { $('twGo').disabled = !!TW; $('twMove').disabled = false; $('twAdj').disabled = false; buildLines(); if (tw.move) moveDraw(); }
@@ -346,7 +346,7 @@ function saveViews(s = tw) {
   if (keep.size < s.views.length) { const cur = s.views[s.vi]; s.views = s.views.filter((_, i) => keep.has(i)); s.vi = s.views.indexOf(cur);
     if (s.ptz && s.ptz.prev != null) s.ptz.prev = null; }   // Undo aim index no longer valid
   localStorage.setItem('twin:' + s.cam.name, JSON.stringify({ cam: v.cam, auto: v.auto, pins: v.pins, W: v.W, H: v.H, vi: s.vi, manual: !!v.manual, swings: s.swings || null, trim: s.trim || null,
-    views: s.views.map((q) => ({ cam: q.cam, auto: q.auto, pins: q.pins, W: q.W, H: q.H, thumb: q.thumb, base: q.base, t: q.t, manual: !!q.manual, refs: q.refs || null, via: q.via || undefined })),
+    views: s.views.map((q) => ({ cam: q.cam, auto: q.auto, pins: q.pins, W: q.W, H: q.H, thumb: q.thumb, base: q.base, alts: q.alts || undefined, t: q.t, manual: !!q.manual, refs: q.refs || null, via: q.via || undefined })),
     at: [s.cam.lon, s.cam.lat], ok: !!s.ok, savedT: Date.now() }));
   if (s === tw && typeof camMarks === 'function') camMarks();   // recolour this camera's map icon
   if (typeof sharedCalSync === 'function') sharedCalSync();   // PC: keep data/shared-calib.json current (sharedcal.js)
@@ -377,7 +377,7 @@ function useView(i, save = true, s = tw) {   // switch to one of this camera's s
   s.pins = (saved.pins || []).map((q) => { const g = toXYp(q.ll[0], q.ll[1]); return { img: q.img, gnd: [g.x, g.y] }; });
   if (saved.cam) setCamModel(XY(saved.cam), saved.W, saved.H, save, s);
   else { s.camP = null; s.fit = null; s.view = null; buildProj(s); }   // placeholder view (trim saved before calibration): nothing calibrated yet
-  if (!save) s.ptz.ref = saved.thumb ? thumbUnpack(saved.thumb) : null, s.ptz.base = saved.base || 0;
+  if (!save) { s.ptz.ref = saved.thumb ? thumbUnpack(saved.thumb) : null; s.ptz.base = saved.base || 0; s.ptz.alts = (saved.alts || []).map(thumbUnpack); s.ptz.recent = null; }
   if (s === tw) { if (tw.move) moveMarks(); }   // a view switch brings its own pins: rebuild the map handles
 }
 
@@ -868,7 +868,7 @@ function buildProj(s = tw) {   // (re)make camera s's ground picture; the fleet'
   try {
     map.addSource(id, { type: 'canvas', canvas: cv, animate: true,
       coordinates: [ll(box[0], box[3]), ll(box[2], box[3]), ll(box[2], box[1]), ll(box[0], box[1])] });
-    map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-fade-duration': 0 } }, 'roads');
+    map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-fade-duration': 0, 'raster-opacity': s.ptz && s.ptz.held ? 0.35 : 1 } }, 'roads');
   } catch (e) {
     // style not up yet (page just opened): retry when the map next idles instead of throwing.
     // NOTE: map.isStyleLoaded() must NOT be the gate - it stays false while aerial tiles load or after a pan,
@@ -1317,14 +1317,38 @@ function pinView(th, s = tw) {   // the view just calibrated from this exact pic
   const v = s.views[s.vi]; if (!v) return;
   v.thumb = thumbPack(th); v.base = 1; s.ptz.ref = th; s.ptz.base = 1; s.ptz.first = null; bankRef(s, v); saveViews(s);
 }
-function holdView(on, s = tw) {   // the camera is moving: no ground picture, no hand-offs until it's re-aimed
+// The camera may have moved: no hand-offs until that's settled. The ground picture only dims while we check - rain,
+// spray and dusk change the picture too, and dropping the overlay on every such scare made cameras flash on the map.
+// It goes away for real only once the camera is seen panning (hideHeld) or no saved/known aim fits.
+function holdView(on, s = tw) {
   if (on && !s.ptz.held) {
     s.ptz.held = { twin: s === tw && !!TW }; if (s === tw) { stopTwin(); $('twGo').disabled = true; }
-    s.view = null; buildProj(s);
+    projDim(s);
   } else if (!on && s.ptz.held) {
     const was = s.ptz.held; s.ptz.held = null;
+    if (!s.view && was.view && s.camP) { s.view = was.view; buildProj(s); }   // false alarm: same aim, picture back
+    projDim(s);
     if (was.twin && s.view) startTwin();
   }
+}
+function hideHeld(s = tw) { if (s.view && s.ptz.held) { s.ptz.held.view = s.view; s.view = null; buildProj(s); } }
+function projDim(s) {
+  const id = s === tw ? 'twProj' : s.layer;
+  try { if (map.getLayer(id)) map.setPaintProperty(id, 'raster-opacity', s.ptz && s.ptz.held ? 0.35 : 1); } catch (e) {}
+}
+// a weather/light version of a view's fingerprint (kept: the newest 3), so rain or dusk is recognised next time
+function addAlt(s, v, th) {
+  if (!v) return;
+  v.alts = [thumbPack(th), ...(v.alts || [])].slice(0, 3);
+  if (s.views[s.vi] === v) s.ptz.alts = v.alts.map(thumbUnpack);
+  saveViews(s);
+}
+// best "same view" reading of picture th against a view's fingerprints (+ the recent live picture, if given)
+function viewCheck(ref, alts, base, th, recent) {
+  let m = ref ? moveCheck(ref, th, base) : null;
+  for (const a of alts || []) { if (m && !m.moved) break; const c = moveCheck(a, th, 1); if (!m || !c.moved || c.same > m.same) m = c; }
+  if (recent && (!m || m.moved)) { const c = moveCheck(recent, th, 1); if (!m || !c.moved) m = { ...c, recent: true }; }
+  return m;
 }
 async function ptzTick(s = tw) {
   const P = s.ptz;
@@ -1344,17 +1368,21 @@ async function ptzTick(s = tw) {
     if (v) { v.thumb = thumbPack(th); v.base = P.base; if (Date.now() - (v.t || 0) < 600e3) bankRef(s, v); saveViews(s); }
     return;
   }
-  const m = moveCheck(P.ref, th, P.base);
+  // same view? Checked against the calibration fingerprint, its weather/light versions, and the live picture from
+  // under a minute ago: rain, spray, wipers of glare and dusk change a picture slowly, a PTZ move changes it at once.
+  const now = Date.now(), fresh = P.recent && now - P.recent.t < 30e3;
+  const m = viewCheck(P.ref, P.alts, P.base, th, P.recent && now - P.recent.t < 90e3 ? P.recent.th : null);
   if (!P.held && !m.moved) {
     P.moving = 0;
+    if (!P.recent || now - P.recent.t > 20e3) P.recent = { th, t: now };
     const vh = s.views[s.vi];   // a hand-set view seen live at its own aim: bank its day/night picture if it has none yet
-    if (vh && vh.manual && vh.thumb && !m.moved && !(m.dx || m.dy) && m.same >= 0.6 * P.base) bankRef(s, vh, true);   // a clear same-view match only: a wrong picture would re-aim confidently wrong
+    if (vh && vh.manual && vh.thumb && !m.recent && !(m.dx || m.dy) && m.same >= 0.6 * P.base) bankRef(s, vh, true);   // a clear same-view match only: a wrong picture would re-aim confidently wrong
     return;
   }
   if (!P.held) {   // two readings in a row (a bus filling the picture is one)
     if (++P.moving < 2) return;
-    holdView(true, s); P.last = th; P.still = 0;
-    say(s, 'The camera moved. Holding the overlay until the picture is steady...');
+    holdView(true, s); P.last = th; P.still = 0; P.ok = 0; P.pan = !fresh; P.heldT = now;
+    say(s, 'The picture changed - checking whether the camera moved (overlay dimmed meanwhile)...');
     return;
   }
   if (P.lost) {   // parked on a view we couldn't place: come back as soon as the picture matches a saved view
@@ -1362,18 +1390,38 @@ async function ptzTick(s = tw) {
     if (bi >= 0) { P.lost = false; useView(bi, false, s); holdView(false, s); say(s, `The camera moved back to a saved view - using that view's calibration.`); }
     return;
   }
-  // moving: wait for two steady readings, then find the view
   const st = thumbCompare(P.last, th); P.last = th;
-  if ((st.dx || st.dy) && st.best > st.same + 0.08 || st.same < 0.6 * P.base) { P.still = 0; return; }
+  const jump = ((st.dx || st.dy) && st.best > st.same + 0.08) || st.same < 0.6 * Math.max(0.15, P.base);
+  if (jump && st.best < 0.5) P.pan = true;   // a frame-to-frame jump: the camera is turning or zooming
+  if (P.pan) hideHeld(s);                     // a seen move: the old aim is wrong, take it off the map
+  // false alarm: the picture matches the view again (two readings) and no move was seen - keep the calibration,
+  // and remember this weather/light look of the view so it isn't flagged again
+  if (!m.moved && !P.pan) {
+    if (++P.ok < 2) return;
+    if (!m.recent || (m.same >= 0.5 && !(m.dx || m.dy))) addAlt(s, s.views[s.vi], th);
+    P.recent = { th, t: now }; P.moving = 0; P.fa++;
+    holdView(false, s);
+    say(s, `Same view - the picture just looked different (rain / light). Calibration kept.`);
+    return;
+  }
+  P.ok = 0;
+  // moving: wait for two steady readings, then find the view
+  if (jump) { P.still = 0; return; }
   if (++P.still < 2) return;
+  // never re-aim a view without having seen the camera move: rain or a dirty lens alone keeps the calibration
+  // (dimmed until the picture matches again); a move while nobody watched (no recent picture) still counts
+  if (!P.pan) {
+    if (now - P.heldT > 120e3 && P.recent && now - P.recent.t > 120e3) P.pan = true;   // long unclear: treat as moved
+    else return;
+  }
   P.busy = true;
-  try { await reAim(fr, th, s); } finally { P.busy = false; }
+  try { await reAim(fr, th, s); } finally { P.busy = false; P.recent = null; }
 }
 function knownView(th, skip = -1, s = tw) {   // best-matching saved view of this camera, or -1
   let bi = -1, bs = -1;
   s.views.forEach((v, i) => {
     if (!v.thumb || i === skip) return;
-    const c = moveCheck(thumbUnpack(v.thumb), th, v.base || 1);
+    const c = viewCheck(thumbUnpack(v.thumb), (v.alts || []).map(thumbUnpack), v.base || 1, th);
     if (!c.moved && c.same > bs) { bs = c.same; bi = i; }
   });
   return bi;
@@ -1460,7 +1508,7 @@ function lockLine() {
   const el = $('twLock'); if (!el) return;
   const v = tw.cam && tw.camP ? tw.views[tw.vi] : null, P = tw.ptz || {};
   let m = '';
-  if (tw.cam && tw.camP && P.held) m = 'Aim: the camera moved - overlay paused while it is re-aimed.';
+  if (tw.cam && tw.camP && P.held) m = tw.view ? 'Aim: the picture changed - checking whether the camera moved (overlay dimmed).' : 'Aim: the camera moved - overlay paused while it is re-aimed.';
   else if (v && v.manual) m = 'Aim: set by hand.';
   else if (v && v.via === 'bank') m = 'Aim: re-aimed from a saved picture of this camera (checked to a fraction of a degree).';
   else if (v && v.via === 'paint') m = 'Aim: fitted to the road paint after a camera move - Adjust view... if it looks off.';
