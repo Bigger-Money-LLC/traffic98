@@ -141,6 +141,7 @@ if (typeof window !== 'undefined') {
 
   // nearest camera ahead -> the camera window. Only cameras inside the simulated area (or about to be): opening one
   // outside it would load a second area and fight the auto-load around the road ahead.
+  const camDead = (i) => typeof CAMDEAD !== 'undefined' && CAMDEAD.has(i);   // map.html: feed was dead this session
   function camTick() {
     const f = DRIVE.fix;
     if (!f || !CAMS || !DRIVE.camAuto || !$d('vCams').checked) return;
@@ -149,12 +150,12 @@ if (typeof window !== 'undefined') {
     const rn = window.routeNextCam ? routeNextCam(f) : undefined;   // undefined = no route / you're off it
     if (rn !== undefined) {
       DRIVE.routeCam = rn;
-      if (!rn) { if (DRIVE.camI >= 0) { DRIVE.camI = -1; closeCam(); } return; }
+      if (!rn || camDead(rn.i)) { if (DRIVE.camI >= 0) { DRIVE.camI = -1; closeCam(); } return; }
       if (rn.i !== DRIVE.camI) { DRIVE.camI = rn.i; DRIVE.camT = Date.now(); openCamAt(rn.i, true); }
       return;
     }
     DRIVE.routeCam = undefined;
-    const inArea = (i) => !A || !A.base || typeof camInArea !== 'function' || camInArea({ lon: CAMS[i][0], lat: CAMS[i][1] });
+    const inArea = (i) => !camDead(i) && (!A || !A.base || typeof camInArea !== 'function' || camInArea({ lon: CAMS[i][0], lat: CAMS[i][1] }));
     const cur = Date.now() - DRIVE.camT < DRIVE.CAM_HOLD && DRIVE.camI >= 0 ? DRIVE.camI : -1;
     const keep = cur >= 0 ? pickCam(CAMS, f, cur, { ...DRIVE, SWITCH: 0 }, inArea) : -1;   // hold time: keep it unless it dropped out
     const i = keep >= 0 ? keep : pickCam(CAMS, f, DRIVE.camI, DRIVE, inArea);

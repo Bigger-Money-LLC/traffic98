@@ -601,12 +601,13 @@ function openCam(i) {   // one of the 'Live data' cameras near the area (Marylan
   showCam({ ...c, credit: `MDOT SHA CHART camera, ${c.km} km away.` });
 }
 // c: { name, streamUrl (HLS .m3u8 or .mp4) | null, img (still) | null, lon, lat, credit }
-let camTimer = null;
+let camTimer = null, camDog = null;
+const CAMDEAD = new Set();   // camera indexes whose feed was dead this session
 function showCam(c) {
   $('cam').hidden = false; if (window.camWin) camWin.restore(); fitOnScreen($('cam')); $('camT').textContent = 'Camera - ' + c.name;
   $('camS').textContent = 'Connecting... (live view only - nothing is recorded)';
   if (hls) { hls.destroy(); hls = null; }
-  clearInterval(camTimer); camTimer = null;
+  clearInterval(camTimer); camTimer = null; clearTimeout(camDog);
   const v = $('camV'), im = $('camI'), credit = c.credit + ' Live view only - nothing is recorded.';
   const still = () => {   // agencies that only publish a snapshot: show it and refetch it every 30 s
     v.hidden = true; im.hidden = false; v.removeAttribute('src');
@@ -619,8 +620,14 @@ function showCam(c) {
   else {
     v.hidden = false; im.hidden = true; im.removeAttribute('src');
     if (window.twinOpenCam) twinOpenCam(c);
-    v.onplaying = () => { $('camS').textContent = credit; };
-    const broken = (why) => { if (c.img) still(); else $('camS').textContent = `This camera's stream is broken right now (${why}). Try another one.`; };
+    const broken = (why) => {
+      clearTimeout(camDog); if (hls) { hls.destroy(); hls = null; }
+      if (c.i != null) CAMDEAD.add(c.i);   // drive mode skips it from now on (this session)
+      if (window.DRIVE && DRIVE.on && DRIVE.camI === c.i) { DRIVE.camI = -1; DRIVE.camT = 0; }   // next tick picks another
+      if (c.img) still(); else $('camS').textContent = `This camera is offline right now (${why}). Try another one.`;
+    };
+    v.onplaying = () => { clearTimeout(camDog); $('camS').textContent = credit; };
+    camDog = setTimeout(() => { if (!v.videoWidth) broken('no picture after 12 s'); }, 12e3);   // a dead feed can hang without ever erroring
     if (/\.m3u8/.test(c.streamUrl) && window.Hls && Hls.isSupported()) {
       hls = new Hls({ maxBufferLength: 10 });
       let tries = 0;
@@ -725,11 +732,11 @@ async function openCamAt(i, peek = false) {
     if (r.status === 409) { await loadAllCams(); $('camS').textContent = 'The camera list was just refreshed - click the camera again.'; return; }
     if (!r.ok) throw new Error(await r.text());
     const c = await r.json();
-    showCam({ name: c.n || c.src + ' camera', streamUrl: c.v, img: c.im, lon: c.lo, lat: c.la, credit: `Source: ${c.src}.`, peek });
+    showCam({ name: c.n || c.src + ' camera', streamUrl: c.v, img: c.im, lon: c.lo, lat: c.la, credit: `Source: ${c.src}.`, peek, i });
     if (map.getZoom() < 15 && !peek && !(window.DRIVE && DRIVE.on)) map.jumpTo({ zoom: 15 });
   } catch (e) { $('camS').textContent = 'Could not load this camera: ' + e.message; }
 }
-function closeCam() { if (window.twinCloseCam) twinCloseCam(); if (hls) { hls.destroy(); hls = null; } clearInterval(camTimer); $('camI').removeAttribute('src');
+function closeCam() { clearTimeout(camDog); if (window.twinCloseCam) twinCloseCam(); if (hls) { hls.destroy(); hls = null; } clearInterval(camTimer); $('camI').removeAttribute('src');
   $('camV').removeAttribute('src'); $('camV').load(); $('cam').hidden = true; }
 
 // ---------- road edits (design 11k: base map + list of edits, rebuilt on change) ----------

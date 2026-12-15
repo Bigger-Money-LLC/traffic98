@@ -1,0 +1,38 @@
+// Headless drive-mode soak: phone-sized map.html, fake GPS driving a line past cameras (some offline), auto camera on.
+// Logs every page exception / console error, renderer crash, JS heap and which camera is up.
+//   node drivetest.js [secs=180]   needs serve.js on :8098.  ROUTE=lat1,lon1,lat2,lon2 to change the drive.
+const path = require('path'), { spawn } = require('child_process');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), PORT = 9390 + (Date.now() % 50), SECS = +(process.argv[2] || 180);
+const R = (process.env.ROUTE || '38.884,-77.041,38.852,-77.062').split(',').map(Number);   // I-395 SB past MM 9.61 / 9.2 (offline)
+const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', prof = path.join(process.env.TMPDIR || __dirname, 'drv-prof-' + Date.now());
+const ed = spawn(EDGE, ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${prof}`, '--autoplay-policy=no-user-gesture-required', 'about:blank'], { stdio: 'ignore' });
+let ws, id = 0, sid; const pend = new Map(), errs = [];
+const send = (method, params = {}, sessionId) => new Promise((ok, no) => { const i = ++id; pend.set(i, { ok, no }); ws.send(JSON.stringify({ id: i, method, params, sessionId })); });
+const ev = async (expr) => { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }, sid); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result.value; };
+(async () => {
+  let ver; for (let k = 0; k < 80 && !ver; k++) { await sleep(500); ver = await fetch(`http://127.0.0.1:${PORT}/json/version`).then((r) => r.json()).catch(() => null); }
+  ws = new WebSocket(ver.webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
+  ws.onmessage = (m) => { const o = JSON.parse(m.data);
+    if (o.id && pend.has(o.id)) { const p = pend.get(o.id); pend.delete(o.id); return o.error ? p.no(new Error(o.error.message)) : p.ok(o.result); }
+    if (o.method === 'Runtime.exceptionThrown') errs.push('EXC ' + (o.params.exceptionDetails.exception?.description || o.params.exceptionDetails.text).split('\n').slice(0, 3).join(' | '));
+    if (o.method === 'Runtime.consoleAPICalled' && o.params.type === 'error') errs.push('ERR ' + o.params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 200));
+    if (o.method === 'Inspector.targetCrashed') errs.push('RENDERER CRASHED');
+  };
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+  sid = (await send('Target.attachToTarget', { targetId, flatten: true })).sessionId;
+  for (const d of ['Runtime', 'Inspector', 'Page']) await send(d + '.enable', {}, sid);
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true }, sid);
+  await send('Browser.grantPermissions', { permissions: ['geolocation'], origin: 'http://localhost:8098' });
+  let t = 0; const at = () => { const f = Math.min(1, t / SECS); return { latitude: R[0] + (R[2] - R[0]) * f, longitude: R[1] + (R[3] - R[1]) * f, accuracy: 8 }; };
+  await send('Emulation.setGeolocationOverride', at(), sid);
+  await send('Page.navigate', { url: 'http://localhost:8098/map.html' }, sid); await sleep(6000);
+  await ev(`localStorage.setItem('t98:driveOk','1'); localStorage.setItem('t98:driveCam','1'); DRIVE.camAuto=true; driveToggle(); 1`);
+  let last = '';
+  for (t = 0; t <= SECS; t += 2) {
+    await send('Emulation.setGeolocationOverride', at(), sid).catch(() => {}); await sleep(2000);
+    const s = await ev(`JSON.stringify({cam:$('cam').hidden?'-':$('camT').textContent.replace('Camera - ',''), s:$('camS').textContent.slice(0,70), vw:$('camV').videoWidth, heap:Math.round((performance.memory||{}).usedJSHeapSize/1e6)})`).catch((e) => 'EVAL FAIL ' + e.message);
+    if (s !== last || t % 30 === 0) console.log(String(t).padStart(4), s); last = s;
+    while (errs.length) console.log('  !!', errs.shift());
+  }
+  ed.kill(); process.exit(0);
+})().catch((e) => { console.log('FAIL', e.message); ed.kill(); process.exit(1); });

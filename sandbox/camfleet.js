@@ -214,7 +214,7 @@ const FOOT_N = 10;   // footprint samples per side
 function fleetFoot(s) {   // the ground picture's outline (local meters) + sample points inside it; null if none
   if (!s.view || !s.fit) return null;
   const tr = trimRect(s), key = s.view.W + ':' + s.fit.H.join(',') + ':' + (tr ? tr.P.join(',') : '');
-  if (s.foot && s.foot.key === key) return s.foot;
+  if (s.foot && s.foot.key === key) return s.foot.c ? s.foot : null;   // cached 'no footprint' too (it has no c)
   const V = s.view, P = [[0, V.cut], [V.W, V.cut], [V.W, V.H], [0, V.H]].map(([u, v]) => applyH(s.fit.H, u, v))
     .filter((g) => g.w > 0).map((g) => [g.x, g.y]);
   s.foot = { key, P: null, pts: [] };
