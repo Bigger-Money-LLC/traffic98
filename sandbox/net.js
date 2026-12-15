@@ -454,6 +454,35 @@ function nDrv(S, c) {
     tau: nClamp(p.tau * m(5), 0, N_TAU_MAX) };
 }
 
+// weave (see stepNet): move a car that joined at a merge (or taper), while still on that road, into the lane its exit needs, lane by lane,
+// only into a clear gap - no car in that lane within a safe headway either side, counting cars about to cross in
+function weaveLane(S, c) {
+  const net = S.net, eid = edgeOf(c), E = laneEnd(S, c, c.lane, 250);
+  if (!E || net.flow?.[E.node] !== 'fork') return;
+  // not once at the junction box (its right-of-way was claimed from the lane I'm in)
+  if (net.edges[eid].len - c.s < boxOf(S, net.edges[eid].to) / 2 + 2 || c.claim?.inside) return;
+  const clear = (l) => {
+    // same headways a lane change accepts (a weave is a run of lane changes squeezed into the merge), plus room to
+    // match speed with whoever is ahead in that lane - also past the end of this short road
+    const ok = (L, g) => g > 1 + 0.3 * c.v + 1.5 * Math.max(0, c.v - L.v);
+    for (const T of S.on[laneKey(eid, l)] || []) if (!(T.s > c.s ? ok(T, T.s - T.len - c.s) : c.s - c.len - T.s > 1 + T.v * LC_GAP_T)) return false;
+    const A = aheadInLane(S, c, l, net.edges[eid].len - c.s);
+    if (A && !ok(A.L, A.gap)) return false;
+    const B = behindInLane(S, eid, l, c.s - c.len);
+    return !B || B.gap > 1 + B.F.v * LC_GAP_T;
+  };
+  const dir = E.l < E.lo ? 1 : -1, n = nlOf(net, eid);
+  let l = c.lane;
+  while (l + dir >= 0 && l + dir < n && clear(l + dir)) { l += dir; if (!laneEnd(S, c, l, 250)) break; }
+  if (l === c.lane) return;
+  const a = S.on[laneKey(eid, c.lane)];
+  a.splice(c.idx, 1); a.forEach((x, i) => (x.idx = i));
+  c.lane = l;
+  const b = (S.on[laneKey(eid, l)] ||= []);
+  let i = 0; while (i < b.length && b[i].s > c.s) i++;
+  b.splice(i, 0, c); b.forEach((x, k) => (x.idx = k));
+}
+
 function sortEdges(S) {
   S.on = {};
   for (const c of S.cars) (S.on[laneKey(edgeOf(c), c.lane)] ||= []).push(c);
@@ -494,6 +523,20 @@ function behindInLane(S, eid, l, rear) {
   }
   return best;
 }
+// lane for a car that appears mid-trip (map entry / inside spawn): one that can make its route for the next 1.2 km,
+// like a real driver who has been on the road a while. Random lanes put exiting cars 300 m before their exit three
+// lanes over - a car that hasn't existed yet can't have moved over. c needs only {route, ri, s}.
+function pickLane(S, c, nl, r) {
+  if (nl < 2) return 0;
+  const ok = [];
+  let best = 0, bd = -1;
+  for (let l = 0; l < nl; l++) {
+    const E = laneEnd(S, c, l, 1200);
+    if (!E) ok.push(l); else if (E.dist > bd) { bd = E.dist; best = l; }
+  }
+  return ok.length ? ok[Math.min(ok.length - 1, Math.floor(r * ok.length))] : best;
+}
+
 // nearest point ahead (within range) where my lane l can't make my next movement: {dist, node, lo, hi, l} or null.
 // lo..hi = the lanes that can, l = where my lane would be by then
 function laneEnd(S, c, l, range) {
@@ -504,9 +547,20 @@ function laneEnd(S, c, l, range) {
     if (!nx) return null;
     const [lo, hi] = laneRange(net, e, nx);
     if (l < lo || l > hi) return { dist, node: net.edges[e].to, lo, hi, l };
-    l = laneTo(net, l, e, nx); e = nx; dist += net.edges[e].len;
+    l = taperLane(S, c, l, e, nx, j); e = nx; dist += net.edges[e].len;
   }
   return null;
+}
+// lane l of edge e carried onto nx, counting the drift at a taper (see stepNet): a car in the edge lane where a lane
+// opens up will take the new lane if the movement after needs it. Without this, a car lined up for a lane that only
+// appears a few metres before its exit counted as "wrong" all the way and missed the exit.
+function taperLane(S, c, l, e, nx, j) {
+  const net = S.net, l2 = laneTo(net, l, e, nx), nIn = nlOf(net, e), nOut = nlOf(net, nx);
+  if (nOut <= nIn || l2 !== nIn - 1 || net.junctions.has(net.edges[e].to)) return l2;
+  const n2 = nextEdge(c, j + 1);
+  if (!n2) return l2;
+  const [lo] = laneRange(net, nx, n2);
+  return Math.min(nOut - 1, Math.max(l2, lo));
 }
 
 // first junction ahead within the approach zone: {node, dist (front bumper to node), inEdge, outEdge}
@@ -520,7 +574,7 @@ function junctionAhead(S, c, skip = 0) {   // skip = how many junctions to look 
     const to = net.edges[e].to, nx = nextEdge(c, j);
     if (net.junctions.has(to) && nx && skip-- === 0) return { node: to, dist, inEdge: e, outEdge: nx, inLane: l, outLane: laneTo(net, l, e, nx) };
     if (!nx) return null;
-    l = laneTo(net, l, e, nx); e = nx; dist += net.edges[e].len;
+    l = taperLane(S, c, l, e, nx, j); e = nx; dist += net.edges[e].len;
   }
   return null;
 }
@@ -653,6 +707,23 @@ function stepNet(S) {
       }
       if (a1 < acc) { acc = a1; why = 'leader'; lead = L; }
     }
+    // cooperative merging: a car next to me signalling that it must get into my lane (exit / lane drop ahead) and
+    // can't find a gap - I ease off to let it in, braking no harder than comfortable (b). Without this, cars running
+    // parallel at the same speed never line up with a gap and missed their exits in dense traffic.
+    const Y = c.yieldTo;
+    if (Y) {
+      if (S.t - c.yieldT > 1 || S.on[laneKey(edgeOf(Y), Y.lane)]?.[Y.idx] !== Y || edgeOf(Y) !== edgeOf(c) || Y.s <= c.s) c.yieldTo = null;
+      else {
+        // behind its back bumper: follow it as a leader. Still alongside: drop back at comfortable braking, but only
+        // while the merger is moving - braking alongside a STOPPED merger just parked both of them
+        const g = Y.s - Y.len - c.s;
+        const a3 = g >= 1 ? Math.max(-d.b, nIdm(c.v, c.v - Y.v, g, d.v0, d.T, d.s0, d.a, d.b)) : Y.v > 2 && c.v > Y.v - 3 ? -Math.min(d.b, 1.5) : null;
+        if (a3 === null) c.yieldTo = null;
+        else if (a3 < acc) { acc = a3; why = 'leader'; lead = Y; }
+      }
+    }
+    // the merger itself: blocked by a car alongside in the target lane late in the run-up -> drop back behind it
+    if (c.dropT && S.t - c.dropT < 1 && c.v > 3) acc = Math.min(acc, -1);
 
     const J = junctionAhead(S, c);
     if (J) {
@@ -678,7 +749,8 @@ function stepNet(S) {
       // freeway exit / split (flow fork) reached in the wrong lane: real drivers don't stop on the freeway to wait
       // for a gap - they miss the exit and carry on, re-planning from the road their lane leads to. Decided at the
       // last point they could still stop, so lane changing gets every chance first.
-      const missIt = wrong && !c.claim.go && S.reroute && !c.loop && net.flow?.[J.node] === 'fork' && c.v > 0.5 &&
+      // (also when already too close to stop: carrying on along its own lane beats cutting across at the gore)
+      const missIt = wrong && !c.claim.inside && S.reroute && !c.loop && net.flow?.[J.node] === 'fork' && c.v > 0.5 &&
         stopAt < (c.v * c.v) / (2 * d.b) + 5 && rerouteIfGridlocked(S, c, J, true);
       if (missIt) { S.missedExits = (S.missedExits || 0) + 1; }
       else if (!c.claim.go && S.reroute && !c.loop && c.v < 0.5 && sig !== 'R' && sig !== 'Y' && rerouteIfGridlocked(S, c, J)) {
@@ -756,10 +828,17 @@ function stepNet(S) {
         const room = (l) => { const a = S.on[laneKey(to, l)], T = a && a[a.length - 1]; return !T || T === c || T.s - T.len > c.s + 2 + c.v; };
         for (let l = keep; l < nOut; l++) { if (l > keep && !room(l)) break; c.lane = l; if (!laneEnd(S, c, l, LC_LOOK)) break; c.lane = keep; }
       }
+      // weave: OSM often draws an on-ramp merge and the next exit fork only 20-50 m apart on one widened road, where
+      // the real painted weave is far longer. A car joining there whose exit is just ahead takes the lane it needs
+      // as it joins (gap permitting) - no driver could change two lanes in 25 m, and they used to all miss the exit.
+      // Decided below, once every car has moved this step.
+      // (same at a taper whose new lane is the one the exit right after needs, when the drift above found no gap)
+      if ((nOut > nIn || net.flow?.[net.edges[from].to] === 'merge') && nOut > 1) c.wvE = to;
     }
   }
   if (gone.length) S.cars = S.cars.filter((c) => !gone.includes(c));
   sortEdges(S);
+  for (const c of S.cars) if (c.wvE && c.wvE === edgeOf(c)) weaveLane(S, c);   // retried every step on that road
   laneChanges(S);
 
   // non-overlap check: any hit is an engine bug, counted and shown (never silently ok)
@@ -816,7 +895,7 @@ function stepNet(S) {
 //    looming reflex handles up to emergency braking, so this can't cause a collision), plus room for the follower's
 //    reaction time
 const LC_LOOK = 200, LC_POLITE = 0.3, LC_THR = 0.3, LC_GAP_T = 0.5;
-const lcWin = (c, k) => Math.min(1200, Math.max(LC_LOOK, k * Math.max(100, c.v * 8) + 100));
+const lcWin = (c, k) => Math.min(1500, Math.max(250, k * Math.max(150, c.v * 12) + 150));
 function laneChanges(S) {
   const net = S.net;
   for (const c of S.cars) {
@@ -838,6 +917,7 @@ function laneChanges(S) {
     else if ((S.k + c.id) % 10 === 0 && S.t - c.lcT > 4) tries = [c.lane + 1, c.lane - 1];
     else continue;
     const d = nDrv(S, c), W = end ? lcWin(c, end.l < end.lo ? end.lo - end.l : end.l - end.hi) : LC_LOOK;
+    let moved = false, blockF = null, blockL = false, uu = 0;
     for (const tl of tries) {
       if (tl < 0 || tl >= n) continue;
       const arr = S.on[laneKey(eid, tl)] || [];
@@ -849,12 +929,13 @@ function laneChanges(S) {
       // urgency 0..1 as the end nears; stopped at the end, the wait relaxes it further
       const u = end ? nClamp(1 - end.dist / W, 0, 1) : 0;
       const bsafe = end ? 2 + 3 * u + (c.v < 0.5 ? 1 : 0) : 2;
+      uu = u;
       const need = (vb, va, g) => (vb > va ? (vb * vb - va * va) / (2 * Math.max(g - 1, 0.05)) : 0);
-      if (LD && (LD.gap < 1 || need(c.v, LD.L.v, LD.gap) > bsafe)) continue;
+      if (LD && (LD.gap < 1 || need(c.v, LD.L.v, LD.gap) > bsafe)) { if (LD.gap < 1 && edgeOf(LD.L) === eid) blockL = true; continue; }
       if (FD) {
-        if ((FD.F.ext && !FD.F.blk) || FD.gap < 1 + FD.F.v * LC_GAP_T || need(FD.F.v, c.v, FD.gap) > bsafe) continue;
+        if ((FD.F.ext && !FD.F.blk) || FD.gap < 1 + FD.F.v * LC_GAP_T || need(FD.F.v, c.v, FD.gap) > bsafe) { blockF = FD.F; continue; }
         const fd = nDrv(S, FD.F);
-        if (nIdm(FD.F.v, FD.F.v - c.v, FD.gap, fd.v0, fd.T, fd.s0, fd.a, fd.b) < -bsafe) continue;
+        if (nIdm(FD.F.v, FD.F.v - c.v, FD.gap, fd.v0, fd.T, fd.s0, fd.a, fd.b) < -bsafe) { blockF = FD.F; continue; }
       }
       if (!end) {   // discretionary: worth it, and not into a lane that can't make my route
         if (laneEnd(S, c, tl, lcWin(c, 2))) continue;
@@ -876,7 +957,15 @@ function laneChanges(S) {
       const to = (S.on[laneKey(eid, tl)] ||= []);
       to.splice(i, 0, c);
       for (let k = i; k < to.length; k++) to[k].idx = k;
+      moved = true;
       break;
+    }
+    // mandatory change failed: ask the car beside/behind me in the target lane to let me in (all drivers yield, at
+    // most comfortable braking), and once the end is close, drop back behind a car that sits alongside me
+    if (end && !moved) {
+      // (only a car behind me can be asked, so two cars swapping lanes can never wait on each other)
+      if (blockF && !blockF.ext && edgeOf(blockF) === eid) { blockF.yieldTo = c; blockF.yieldT = S.t; }
+      if (blockL && uu > 0.4) c.dropT = S.t;
     }
   }
 }
@@ -894,6 +983,6 @@ function topBlame(S, k = 5) {
     .map(([why, s]) => ({ why, secs: s, share: S.lost ? s / S.lost : 0 }));
 }
 
-if (typeof module !== 'undefined') module.exports = { NDEF, lhtAt, buildNet, edgePoint, ringBase, fig8Base, FIG8_ROUTE,
+if (typeof module !== 'undefined') module.exports = { pickLane, NDEF, lhtAt, buildNet, edgePoint, ringBase, fig8Base, FIG8_ROUTE,
   FIG8_NO_BRIDGE, createNetSim, addCar, placeEven, stepNet, netStats, topBlame, nRng, sortEdges, netLeaderOf,
   movesConflict, turnAngle, signalState, edgeDir, laneKey, laneRange, behindInLane, laneOffset, laneAt, LANE_WIDTH };

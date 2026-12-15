@@ -1,0 +1,119 @@
+i395_arl: 19 freeway exits, cars 1826 done 3593 coll 0 box 0 wrong 1 missed 384 reroutes 442 stuck>2m 87 lost 104.9 veh-h, at exit forks 5.2 veh-h (76 s)
+  near exit              v/vmax 0.30  n=41720
+  near exit lane0/1      v/vmax 0.74  n=612
+  near exit lane0/2      v/vmax 0.56  n=3129
+  near exit lane0/3      v/vmax 0.77  n=3392
+  near exit lane0/4      v/vmax 0.24  n=18482
+  near exit lane0/5      v/vmax 0.26  n=542
+  near exit lane1/2      v/vmax 0.81  n=703
+  near exit lane1/3      v/vmax 0.63  n=605
+  near exit lane1/4      v/vmax 0.65  n=670
+  near exit lane1/5      v/vmax 0.02  n=2011
+  near exit lane2/3      v/vmax 0.75  n=440
+  near exit lane2/4      v/vmax 0.56  n=314
+  near exit lane2/5      v/vmax 0.01  n=3962
+  near exit lane3/4      v/vmax 0.59  n=1600
+  near exit lane3/5      v/vmax 0.01  n=4929
+  near exit lane4/5      v/vmax 0.04  n=329
+  near thru              v/vmax 0.51  n=46096
+  near thru lane0/1      v/vmax 0.71  n=1505
+  near thru lane0/2      v/vmax 0.57  n=2082
+  near thru lane0/3      v/vmax 0.85  n=2125
+  near thru lane0/4      v/vmax 0.64  n=1691
+  near thru lane0/5      v/vmax 0.94  n=36
+  near thru lane1/2      v/vmax 0.28  n=7790
+  near thru lane1/3      v/vmax 0.53  n=5435
+  near thru lane1/4      v/vmax 0.66  n=7096
+  near thru lane1/5      v/vmax 0.84  n=237
+  near thru lane2/3      v/vmax 0.60  n=3155
+  near thru lane2/4      v/vmax 0.68  n=5591
+  near thru lane2/5      v/vmax 0.08  n=1588
+  near thru lane3/4      v/vmax 0.83  n=2875
+  near thru lane3/5      v/vmax 0.30  n=182
+  near thru lane4/5      v/vmax 0.04  n=4708
+  up exit                v/vmax 0.39  n=17198
+  up thru                v/vmax 0.41  n=31449
+  slow (<50%) near exits, by cause: [
+  [ 'exit: junction wait @ THIS-FORK', 6794 ],
+  [ 'thru: junction wait @ THIS-FORK', 6444 ],
+  [ 'exit: junction wait @ 63351596', 6043 ],
+  [ 'exit: red light @ 63351596', 5177 ],
+  [ 'thru: junction wait @ 63351596', 3429 ],
+  [ 'thru: red light @ 63351596', 3284 ],
+  [ 'exit: red light @ 63332439', 1952 ],
+  [ 'exit: junction wait @ 63332439', 1708 ]
+]
+  top blame junction wait @ 645155162 6% | red light @ 643337747 6% | red light @ 63351596 5% | junction wait @ 63351596 5% | junction wait @ 643337747 5%
+i66_arl: 2 freeway exits, cars 968 done 2102 coll 0 box 0 wrong 0 missed 10 reroutes 42 stuck>2m 15 lost 53.4 veh-h, at exit forks 0.1 veh-h (44 s)
+  near exit              v/vmax 0.85  n=2944
+  near exit lane0/2      v/vmax 0.87  n=1265
+  near exit lane0/3      v/vmax 0.84  n=1658
+  near exit lane1/2      v/vmax 0.90  n=17
+  near exit lane1/3      v/vmax 1.21  n=4
+  near thru              v/vmax 0.86  n=5177
+  near thru lane0/2      v/vmax 0.90  n=52
+  near thru lane1/2      v/vmax 0.85  n=1639
+  near thru lane1/3      v/vmax 0.84  n=1880
+  near thru lane2/3      v/vmax 0.89  n=1606
+  up exit                v/vmax 0.89  n=2318
+  up thru                v/vmax 0.86  n=3720
+  slow (<50%) near exits, by cause: [
+  [ 'thru: car-following @ 237172246.0f', 75 ],
+  [ 'thru: junction wait @ THIS-FORK', 36 ],
+  [ 'exit: red light @ 63330148', 20 ],
+  [ 'exit: junction wait @ THIS-FORK', 19 ],
+  [ 'exit: red light @ 5278387886', 14 ],
+  [ 'thru: junction wait @ 63361995', 11 ],
+  [ 'thru: junction wait @ 63330779', 8 ],
+  [ 'thru: lane drop @ 2451193320', 7 ]
+]
+  top blame car-following @ 237171474.0f 6% | junction wait @ 63330779 5% | red light @ 63330148 4% | red light @ 3413401528 3% | junction wait @ 3413401528 3%
+la_405: 2 freeway exits, cars 1300 done 4680 coll 0 box 0 wrong 0 missed 16 reroutes 157 stuck>2m 36 lost 103.5 veh-h, at exit forks 4.8 veh-h (38 s)
+  near exit              v/vmax 0.30  n=12169
+  near exit lane0/4      v/vmax 0.13  n=9106
+  near exit lane0/6      v/vmax 0.86  n=1562
+  near exit lane1/4      v/vmax 0.18  n=410
+  near exit lane1/6      v/vmax 0.90  n=1091
+  near thru              v/vmax 0.22  n=34191
+  near thru lane0/4      v/vmax 0.16  n=2765
+  near thru lane1/4      v/vmax 0.13  n=10332
+  near thru lane2/4      v/vmax 0.13  n=10371
+  near thru lane2/6      v/vmax 0.94  n=456
+  near thru lane3/4      v/vmax 0.89  n=649
+  near thru lane3/6      v/vmax 0.92  n=1010
+  near thru lane4/6      v/vmax 0.91  n=1362
+  near thru lane5/6      v/vmax 0.18  n=7246
+  up exit                v/vmax 0.77  n=3456
+  up thru                v/vmax 0.80  n=7412
+  slow (<50%) near exits, by cause: [
+  [ 'thru: junction wait @ THIS-FORK', 13087 ],
+  [ 'thru: car-following @ 759190619.0f', 9838 ],
+  [ 'exit: junction wait @ THIS-FORK', 3318 ],
+  [ 'exit: car-following @ 398789087.0f', 2598 ],
+  [ 'thru: junction wait @ 13330131851', 1496 ],
+  [ 'exit: car-following @ 759190619.0f', 1245 ],
+  [ 'thru: car-following @ 607788537.0f', 783 ],
+  [ 'exit: car-following @ 398789102.0f', 719 ]
+]
+  top blame junction wait @ 7180401423 10% | car-following @ 49285965.0f 9% | junction wait @ 13330131851 8% | red light @ 50782609 8% | junction wait @ 1717103535 7%
+houston_katy: 2 freeway exits, cars 861 done 4188 coll 0 box 0 wrong 0 missed 64 reroutes 88 stuck>2m 8 lost 59.9 veh-h, at exit forks 0.6 veh-h (26 s)
+  near exit              v/vmax 0.30  n=6696
+  near exit lane0/5      v/vmax 0.30  n=6696
+  near thru              v/vmax 0.83  n=6548
+  near thru lane1/5      v/vmax 0.83  n=1379
+  near thru lane2/5      v/vmax 0.81  n=1777
+  near thru lane3/5      v/vmax 0.84  n=1700
+  near thru lane4/5      v/vmax 0.84  n=1692
+  up exit                v/vmax 0.74  n=4
+  up thru                v/vmax 0.60  n=14
+  slow (<50%) near exits, by cause: [
+  [ 'exit: junction wait @ THIS-FORK', 2090 ],
+  [ 'exit: junction wait @ 1196341086', 1097 ],
+  [ 'exit: junction wait @ 7127684489', 468 ],
+  [ 'exit: junction wait @ 611503319', 246 ],
+  [ 'exit: junction wait @ 152371974', 236 ],
+  [ 'exit: car-following @ 598694892.0f', 220 ],
+  [ 'exit: junction wait @ 152049965', 218 ],
+  [ 'exit: car-following @ 957119260.0f', 161 ]
+]
+  top blame car-following @ 125523526.0f 17% | junction wait @ 1196341588 11% | car-following @ 48305531.0f 6% | junction wait @ 1196341893 4% | junction wait @ 614441597 4%

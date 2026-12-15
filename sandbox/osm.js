@@ -342,7 +342,7 @@ function spawnTick(S, vph, maxCars = 600, inside = 0) {
     if (!route) continue;
     const c = addCar(S, route, 0, 0, 0, false), nl = S.net.edges[route[0]].nl || 1;
     c.src = 'E:' + S.entries[k].id;
-    if (nl > 1) c.lane = Math.floor(S.drng() * nl);
+    if (nl > 1) c.lane = pickLane(S, c, nl, S.drng());
     const arr = (S.on[laneKey(route[0], c.lane)] ||= []);   // s = 0 sorts last: append instead of re-sorting every road
     c.idx = arr.length; arr.push(c);
     const LD = netLeaderOf(S, c);
@@ -379,8 +379,10 @@ function spawnInside(S) {
   // before a ramp merge at 20 m/s had no time to negotiate it)
   const lo = clear(e.from) + S.p.len + 2, hi = e.len - clear(e.to) - Math.max(30, 4 * 0.7 * (e.vmax || S.p.vmax));
   if (hi <= lo) return null;
-  const lane = (e.nl || 1) > 1 ? Math.floor(S.irng() * e.nl) : 0;
-  const s = lo + S.irng() * (hi - lo), arr = (S.on[laneKey(e.id, lane)] ||= []);
+  const s = lo + S.irng() * (hi - lo);
+  const route = osmRoute(net, e.id, S.irng, 120, S);
+  if (!route) return null;
+  const lane = pickLane(S, { route, ri: 0, s }, e.nl || 1, S.irng()), arr = (S.on[laneKey(e.id, lane)] ||= []);
   let at = arr.findIndex((o) => o.s < s);   // arr runs front -> back
   if (at < 0) at = arr.length;
   const ahead = arr[at - 1], behind = arr[at];
@@ -389,8 +391,6 @@ function spawnInside(S) {
   // rear-ended a car that appeared 20 m into the next stretch)
   const FB = !behind && behindInLane(S, e.id, lane, s - S.p.len);
   if (FB && FB.gap < Math.max(20, 2 * FB.F.v)) return null;
-  const route = osmRoute(net, e.id, S.irng, 120, S);
-  if (!route) return null;
   const v = (ahead && ahead.s - s < 60 ? 0.3 : 0.7) * (e.vmax || S.p.vmax);
   const c = addCar(S, route, 0, s, v, false);
   c.lane = lane; c.src = 'I:' + e.id;
@@ -412,6 +412,6 @@ if (typeof module !== 'undefined') {
   // node: pull net.js helpers into scope
   const N = require('./net.js');
   Object.assign(globalThis, require('./tod.js'));
-  Object.assign(globalThis, { createNetSim: N.createNetSim, stepNet: N.stepNet, turnAngle: N.turnAngle, nRng: N.nRng, addCar: N.addCar, sortEdges: N.sortEdges, netLeaderOf: N.netLeaderOf, laneKey: N.laneKey, behindInLane: N.behindInLane });
+  Object.assign(globalThis, { createNetSim: N.createNetSim, stepNet: N.stepNet, turnAngle: N.turnAngle, nRng: N.nRng, addCar: N.addCar, sortEdges: N.sortEdges, netLeaderOf: N.netLeaderOf, laneKey: N.laneKey, behindInLane: N.behindInLane, pickLane: N.pickLane });
   module.exports = { runScenario, OSM_CLASS, osmQuery, osmToBase, osmLonLat, osmRoute, osmEntries, osmDemand, laneFlow, PER_LANE, MAX_LANES, spawnTick, spawnInside, fillRoads };
 }
