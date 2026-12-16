@@ -111,11 +111,38 @@ function namedK(cs, fr, off, k = 6) {
   for (let i = 0; i < L.length; i++) { const p = CP.camPriorPose(cam, cs.a.net, cs.g, fr.W, fr.H, i, L); if (p && (!best || diff(comp(p.yaw), want) < diff(comp(best.yaw), want))) best = p; }
   return best;
 }
+function namedJunction(net, name, g, R = 250) {
+  const parts = CP.cpNameParts(name), STOP = new Set(['n', 's', 'e', 'w', 'north', 'south', 'east', 'west', 'nb', 'sb', 'eb', 'wb', 'rd', 'road', 'st', 'street', 'ave', 'blvd', 'dr', 'hwy', 'pike', 'ln', 'lane', 'pkwy']);
+  const sig = parts.map((p) => p.filter((t) => !STOP.has(t)));
+  const words = (e) => new Set([...CP.cpWords(e.ref || ''), ...CP.cpWords(e.name || '')]);
+  const hit = (e, p) => { const w = words(e); return p.length && p.some((t) => w.has(t)); };
+  let best = null;
+  for (const id of net.junctions || []) {
+    const n = net.nodes[id]; if (!n) continue;
+    const d = Math.hypot(n.x - g.x, n.y - g.y); if (d > R) continue;
+    const es = [...(net.ins[id] || []), ...(net.outs[id] || [])].map((k) => (typeof k === 'object' ? k : net.edges[k])).filter(Boolean);
+    const m = sig.filter((p) => es.some((e) => hit(e, p))).length;
+    const sc = m * 1000 - d;
+    if (m >= Math.min(2, sig.length) && (!best || sc > best.sc)) best = { sc, n, d, m };
+  }
+  return best;
+}
+function xjuncPose(cs, fr) {
+  const cam = { name: cs.name }, p0 = CP.camPriorPose(cam, cs.a.net, cs.g, fr.W, fr.H, 0); if (!p0) return null;
+  const J = namedJunction(cs.a.net, cs.name, cs.g);
+  if (!J || J.d < 5) return p0;
+  const dx = J.n.x - cs.g.x, dy = J.n.y - cs.g.y, d = Math.hypot(dx, dy);
+  // a camera watching a junction sits near a corner: if the mark is far, slide it in to 25 m, keeping its side
+  const k = d > 60 ? (d - 25) / d : 0, x = cs.g.x + dx * k, y = cs.g.y + dy * k, dd = d * (1 - k);
+  return { ...p0, x, y, yaw: Math.atan2(dy, dx), pitch: Math.max(p0.pitch, Math.atan2(p0.h, dd + 8)) };
+}
 const METHODS = {
   // what a new camera gets with no picture help: the top road prior, class defaults
   prior(cs, fr) { return CP.camPriorPose({ name: cs.name }, cs.a.net, cs.g, fr.W, fr.H, 0); },
   // not a method: the best of the road priors, cheating with the hand view (how good a perfect picker could be)
   oracle4(cs, fr) { return oracleK(cs, fr, 4); },
+  // look at the middle of the junction the camera's name gives ("A at B": where roads A and B meet), else the nearest
+  xjunc(cs, fr) { return xjuncPose(cs, fr); },
   // look at the middle of the nearest junction (intersection cameras watch the junction, not along one road)
   junc(cs, fr) {
     const cam = { name: cs.name }, p0 = CP.camPriorPose(cam, cs.a.net, cs.g, fr.W, fr.H, 0); if (!p0) return null;
