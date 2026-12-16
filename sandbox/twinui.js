@@ -65,6 +65,7 @@ document.querySelector('#cam .window-body').insertAdjacentHTML('beforeend', `
     <div class="row"><span class="note" id="twLockMsg" style="flex:1">Tip: click a spot in the video that already lines up to lock it. Sliders then pivot around it.</span><button id="twLockClr" disabled>Clear locks</button></div>
     <div class="btns"><button id="twAdjMap" title="Turn and tilt the map until it looks like the video (right-drag), put what the middle of the video shows in the middle of the map and the video's bottom edge at the map's bottom edge, then click: sets Direction, Tilt and Zoom from the map">Match map view</button><button id="twAdjSnap" title="Get it roughly right with the sliders, then Snap: matches the video against the aerial photo and locks the aim exactly (~10-40 s)">Snap</button><button id="twAdjSnapUndo" disabled title="Go back to the aim from before the last Snap">Undo snap</button><button id="twAdjAuto" title="Go back to the calibration the machine found">Back to auto</button><button id="twAdjDone">Done</button></div>
     <p class="note" id="twSnapMsg"></p>
+    <label class="note" title="Test (off by default): Snap gets the video at full size instead of 320 wide, and its wider second try also tries other zooms. PC only. Takes about 2-3 times longer."><input type="checkbox" id="twSnapPlus"> Snap test: full-size picture + also try zoom (slower)</label>
   </div>
   <div id="twCalBox" hidden>
     <p class="note" id="twMsg"></p>
@@ -816,24 +817,30 @@ async function aerialFor(p) {   // the same z19 mosaic groundLoad uses, as a JPE
 }
 const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
 let snapBusy = false, snapPrev = null;
+// Snap test (Justin, Dec 16; off by default, PC only): full-size picture + a second try that also changes zoom
+// (calbench benchsnapreach.js: from pole-mark picks, zoom tries take Snap's reach from 62% to 83%)
+const snapPlus = () => !window.T98_STATIC && localStorage.getItem('twin:snapPlus') === '1';
+$('twSnapPlus').checked = snapPlus();
+$('twSnapPlus').onchange = () => localStorage.setItem('twin:snapPlus', $('twSnapPlus').checked ? '1' : '0');
 async function snapAim() {
   const p = tw.camP, V = tw.view, pg = PLANE_GEN, msg = (t) => { $('twSnapMsg').textContent = t; };
   if (snapBusy || !p || !V) return;
   snapBusy = true; $('twAdjSnap').disabled = true;
   try {
     msg('Snap: grabbing a few video frames...');
-    const frames = []; let fr0 = null;
+    const frames = []; let fr0 = null, plus = snapPlus();
+    const vv = vidOf(tw), fw = plus && vv && vv.videoWidth > PZ.W ? Math.min(960, vv.videoWidth) : PZ.W;
     for (let k = 0; k < 5; k++) {
-      const fr = grabFrame(tw);
+      const fr = grabFrame(tw, fw);
       if (fr && (!fr0 || fr.W === fr0.W)) { fr0 = fr0 || fr; frames.push(b64(new Uint8Array(fr.rgba.buffer.slice(0)))); }
       if (k < 4) await new Promise((ok) => setTimeout(ok, 500));
     }
     if (!fr0) throw new Error('no video picture (is the stream playing?)');
     msg('Snap: loading the aerial photo...');
     const aer = await aerialFor(p);
-    msg(window.T98_STATIC ? 'Snap: matching on this device (can take a minute or two on a phone)...' : 'Snap: matching the video to the aerial (10-40 s)...');
+    msg(window.T98_STATIC ? 'Snap: matching on this device (can take a minute or two on a phone)...' : (plus ? 'Snap test: matching the full-size video to the aerial, also trying zooms (about 1-2 min)...' : 'Snap: matching the video to the aerial (10-40 s)...'));
     const k = fr0.W / V.W, p0 = { x: p.x, y: p.y, h: p.h, yaw: p.yaw, pitch: p.pitch, roll: p.roll || 0, f: p.f * k };
-    const r = await fetch('snap', { method: 'POST', body: JSON.stringify({ W: fr0.W, H: fr0.H, top: fr0.top, frames, aerial: aer.jpg, aff: aer.aff, p: p0 }) }).then((x) => x.json());
+    const r = await fetch('snap', { method: 'POST', body: JSON.stringify({ W: fr0.W, H: fr0.H, top: fr0.top, frames, aerial: aer.jpg, aff: aer.aff, p: p0, plus: plus && fr0.W > PZ.W }) }).then((x) => x.json());
     if (r.error) throw new Error(r.error);
     if (!r.ok) { msg(`Snap couldn't lock on (${r.inliers} matching points, needs 20). Get the sliders closer - especially Direction and Zoom - and try again.`); return; }
     snapPrev = { ...p };
@@ -1367,10 +1374,10 @@ function twinStatus() {
 // (a periodic paint touch-up random-walked good aims 2-5 deg off, so it was removed).
 const PZ = { W: 320 };   // analysis size (width; height follows the video)
 const vidOf = (s) => (s === tw ? $('camV') : s.v);
-function grabFrame(s = tw) {
+function grabFrame(s = tw, w = PZ.W) {   // w: picture width (Snap test asks for the video's own size)
   const v = vidOf(s); if (!v || v.readyState < 2 || !v.videoWidth) return null;
-  const W = PZ.W, H = Math.round((PZ.W * v.videoHeight) / v.videoWidth);
-  const cv = s.ptzCv || (s.ptzCv = document.createElement('canvas'));
+  const W = w, H = Math.round((w * v.videoHeight) / v.videoWidth);
+  const cv = w === PZ.W ? (s.ptzCv || (s.ptzCv = document.createElement('canvas'))) : (s.snapCv || (s.snapCv = document.createElement('canvas')));
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   const c = cv.getContext('2d', { willReadFrequently: true });
   c.drawImage(v, 0, 0, W, H);
