@@ -20,6 +20,8 @@ If you need to edit a file the other agent owns, leave a note here first.
   It needs `serve.js` up on :8098 (it uses the OSM proxy). Runs are deterministic (seed 1).
 
 ## Log
+- **2026-12-16, Claude (cameras):** night fixes on the same branch: `linecal.js` (move check is now scene-wide),
+  `linecaltest.js`, `twinui.js`, `camfleet.js`, `local-work/calbench/movebench*.{js,py}`. No traffic code.
 - **2026-12-16, Claude (cameras):** automatic camera placement, branch `claude/camera-auto-projection` (PR for
   Justin). New: `sandbox/campose.js` (road heading prior), `sandbox/posetest.js` (its test, add it to the camera
   gates). Changed: `twinui.js`, `camfleet.js`, `map.html` (one script tag), `local-work/calbench/NOTES.md`.
