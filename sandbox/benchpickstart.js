@@ -46,7 +46,10 @@ for (const name of Object.keys(shared)) {
       pxShape: pixErr(hp, { ...best, yaw: hp.yaw }),
       pxSpot: pixErr(hp, { ...hp, x: best.x, y: best.y }),   // only the camera's spot wrong (listed spot vs where the hand view put it)
       pxTZH: pixErr(hp, { ...hp, h: best.h, pitch: best.pitch, f: best.f }),   // only tilt/zoom/height wrong
-      pxAfterNudge: pixErr(hp, { ...best, yaw: hp.yaw }) });   // what's left once the person turns it right   // heading right, tilt/zoom/height the road-kind defaults
+      pxAfterNudge: pixErr(hp, { ...best, yaw: hp.yaw }),
+      // a second click: nine small copies, tilt -6/0/+6 deg x zoom wider/as is/closer; the person clicks the best
+      px2nd: Math.min(...[-6, 0, 6].flatMap((t) => [1.33, 1, 0.75].map((z) => pixErr(hp, { ...best, pitch: best.pitch + t * D, f: best.f / z })))),
+      px2ndTurned: Math.min(...[-6, 0, 6].flatMap((t) => [1.33, 1, 0.75].map((z) => pixErr(hp, { ...best, yaw: hp.yaw, pitch: best.pitch + t * D, f: best.f / z })))) });   // what's left once the person turns it right   // heading right, tilt/zoom/height the road-kind defaults
   });
 }
 const med = (a) => { a = a.filter((x) => x != null && isFinite(x)).sort((x, y) => x - y); return a.length ? a[a.length >> 1] : NaN; };
@@ -63,6 +66,7 @@ for (const [k, s] of Object.entries(sets)) {
   console.log(`  height off: median |${med(s.map((r) => Math.abs(r.dH))).toFixed(1)}| m; camera spot off: median ${med(s.map((r) => r.dPos)).toFixed(0)} m`);
   console.log(`  road lines off (median px at 320 wide): as picked ${med(s.map((r) => r.px)).toFixed(0)}, heading only wrong ${med(s.map((r) => r.pxRot)).toFixed(0)}, spot only wrong ${med(s.map((r) => r.pxSpot)).toFixed(0)}, tilt/zoom/height only wrong ${med(s.map((r) => r.pxTZH)).toFixed(0)}`);
   console.log(`  within 20 px of the hand view: as picked ${pct(s, (r) => r.px <= 20)}, after a perfect turn ${pct(s, (r) => r.pxAfterNudge <= 20)}, with the hand view's spot+tilt+zoom+height but picked heading ${pct(s, (r) => r.pxRot <= 20)}`);
+  console.log(`  with a second click (9 copies: tilt -6/0/+6 x zoom): median ${med(s.map((r) => r.px2nd)).toFixed(0)} px, within 40 px ${pct(s, (r) => r.px2nd <= 40)}; and the heading nudged right too: median ${med(s.map((r) => r.px2ndTurned)).toFixed(0)} px, within 40 px ${pct(s, (r) => r.px2ndTurned <= 40)}, within 20 px ${pct(s, (r) => r.px2ndTurned <= 20)}`);
   console.log(`  inside Snap's known reach (heading <= 20, tilt <= 6, zoom within x1.3): ${pct(s, (r) => r.dHead <= 20 && Math.abs(r.dTilt) <= 6 && r.zoom < 1.3 && r.zoom > 1 / 1.3)}`);
 }
 const o = process.argv.indexOf('--csv');

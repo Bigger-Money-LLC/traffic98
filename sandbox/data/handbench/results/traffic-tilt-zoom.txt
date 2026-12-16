@@ -1,0 +1,45 @@
+
+[still match today (truth holds)] 34 picks, lanes-meet point found on 24/34 (71%)
+  lanes-meet point vs where the hand view puts that road's far end: median 55 px (up/down about 5.0 deg of tilt); within 2 deg of tilt 6/24 (25%)
+  pick alone                   median 100 px; within 20 px 0/34 (0%); within 40 px 2/34 (6%); better than pick 0/34 (0%), worse 0/34 (0%)
+  A lanes meet (tilt+heading)  median 104 px; within 20 px 1/34 (3%); within 40 px 3/34 (9%); better than pick 7/34 (21%), worse 10/34 (29%)
+  B A + zoom/height            median  92 px; within 20 px 1/34 (3%); within 40 px 7/34 (21%); better than pick 17/34 (50%), worse 13/34 (38%)
+  C B + spot                   median 182 px; within 20 px 1/34 (3%); within 40 px 2/34 (6%); better than pick 10/34 (29%), worse 21/34 (62%)
+  tilt off: pick median |6.2| deg -> A |7.6|; heading off: pick 12.3 -> A 8.2 deg
+  zoom (width vs hand): pick within x1.3 14/34 (41%) -> B 12/34 (35%)
+
+[  still match, int] 27 picks, lanes-meet point found on 18/27 (67%)
+  lanes-meet point vs where the hand view puts that road's far end: median 63 px (up/down about 8.3 deg of tilt); within 2 deg of tilt 3/18 (17%)
+  pick alone                   median  90 px; within 20 px 0/27 (0%); within 40 px 2/27 (7%); better than pick 0/27 (0%), worse 0/27 (0%)
+  A lanes meet (tilt+heading)  median 103 px; within 20 px 1/27 (4%); within 40 px 3/27 (11%); better than pick 6/27 (22%), worse 6/27 (22%)
+  B A + zoom/height            median  91 px; within 20 px 1/27 (4%); within 40 px 6/27 (22%); better than pick 14/27 (52%), worse 9/27 (33%)
+  C B + spot                   median 140 px; within 20 px 1/27 (4%); within 40 px 2/27 (7%); better than pick 8/27 (30%), worse 16/27 (59%)
+  tilt off: pick median |6.2| deg -> A |7.6|; heading off: pick 13.9 -> A 10.1 deg
+  zoom (width vs hand): pick within x1.3 11/27 (41%) -> B 10/27 (37%)
+
+[  still match, hwy] 4 picks, lanes-meet point found on 3/4 (75%)
+  lanes-meet point vs where the hand view puts that road's far end: median 11 px (up/down about 2.2 deg of tilt); within 2 deg of tilt 1/3 (33%)
+  pick alone                   median 152 px; within 20 px 0/4 (0%); within 40 px 0/4 (0%); better than pick 0/4 (0%), worse 0/4 (0%)
+  A lanes meet (tilt+heading)  median  84 px; within 20 px 0/4 (0%); within 40 px 0/4 (0%); better than pick 1/4 (25%), worse 1/4 (25%)
+  B A + zoom/height            median  91 px; within 20 px 0/4 (0%); within 40 px 1/4 (25%); better than pick 2/4 (50%), worse 2/4 (50%)
+  C B + spot                   median 102 px; within 20 px 0/4 (0%); within 40 px 0/4 (0%); better than pick 2/4 (50%), worse 2/4 (50%)
+  tilt off: pick median |6.0| deg -> A |6.1|; heading off: pick 6.7 -> A 3.0 deg
+  zoom (width vs hand): pick within x1.3 3/4 (75%) -> B 1/4 (25%)
+
+[  still match, ptz] 3 picks, lanes-meet point found on 3/3 (100%)
+  lanes-meet point vs where the hand view puts that road's far end: median 14 px (up/down about 0.4 deg of tilt); within 2 deg of tilt 2/3 (67%)
+  pick alone                   median 135 px; within 20 px 0/3 (0%); within 40 px 0/3 (0%); better than pick 0/3 (0%), worse 0/3 (0%)
+  A lanes meet (tilt+heading)  median 168 px; within 20 px 0/3 (0%); within 40 px 0/3 (0%); better than pick 0/3 (0%), worse 3/3 (100%)
+  B A + zoom/height            median 343 px; within 20 px 0/3 (0%); within 40 px 0/3 (0%); better than pick 1/3 (33%), worse 2/3 (67%)
+  C B + spot                   median 400 px; within 20 px 0/3 (0%); within 40 px 0/3 (0%); better than pick 0/3 (0%), worse 3/3 (100%)
+  tilt off: pick median |9.9| deg -> A |9.4|; heading off: pick 10.5 -> A 4.7 deg
+  zoom (width vs hand): pick within x1.3 0/3 (0%) -> B 1/3 (33%)
+
+[all picks with a clip (some hand views are stale)] 117 picks, lanes-meet point found on 83/117 (71%)
+  lanes-meet point vs where the hand view puts that road's far end: median 87 px (up/down about 8.7 deg of tilt); within 2 deg of tilt 14/83 (17%)
+  pick alone                   median  98 px; within 20 px 5/117 (4%); within 40 px 10/117 (9%); better than pick 0/117 (0%), worse 0/117 (0%)
+  A lanes meet (tilt+heading)  median 111 px; within 20 px 5/117 (4%); within 40 px 11/117 (9%); better than pick 27/117 (23%), worse 39/117 (33%)
+  B A + zoom/height            median 119 px; within 20 px 5/117 (4%); within 40 px 15/117 (13%); better than pick 38/117 (32%), worse 58/117 (50%)
+  C B + spot                   median 182 px; within 20 px 5/117 (4%); within 40 px 10/117 (9%); better than pick 29/117 (25%), worse 71/117 (61%)
+  tilt off: pick median |6.2| deg -> A |6.7|; heading off: pick 9.9 -> A 9.4 deg
+  zoom (width vs hand): pick within x1.3 54/117 (46%) -> B 40/117 (34%)
