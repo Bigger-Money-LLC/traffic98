@@ -15,6 +15,11 @@
     "f": "12th_St_S_at_South_Clark_St__1797396683901_night.png",
     "t": 1797396683901,
     "slot": "night"
+   },
+   {
+    "f": "12th_St_S_at_South_Clark_St__1797422724149_dawn.png",
+    "t": 1797422724149,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/12th_St_S_at_South_Clark_St.json"
@@ -28,6 +33,11 @@
     "f": "26th_Rd_S_at_South_Glebe_Rd__1797396693384_night.png",
     "t": 1797396693384,
     "slot": "night"
+   },
+   {
+    "f": "26th_Rd_S_at_South_Glebe_Rd__1797422724708_dawn.png",
+    "t": 1797422724708,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/26th_Rd_S_at_South_Glebe_Rd.json"
@@ -41,6 +51,11 @@
     "f": "Army_Navy_Dr_at_South_Eads_St__1797396717794_night.png",
     "t": 1797396717794,
     "slot": "night"
+   },
+   {
+    "f": "Army_Navy_Dr_at_South_Eads_St__1797422725203_dawn.png",
+    "t": 1797422725203,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/Army_Navy_Dr_at_South_Eads_St.json"
@@ -54,6 +69,11 @@
     "f": "Army_Navy_Dr_at_South_Hayes_St__1797396719529_night.png",
     "t": 1797396719529,
     "slot": "night"
+   },
+   {
+    "f": "Army_Navy_Dr_at_South_Hayes_St__1797422725749_dawn.png",
+    "t": 1797422725749,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/Army_Navy_Dr_at_South_Hayes_St.json"
@@ -67,6 +87,11 @@
     "f": "Braddock_Rd_Backlick_Rd_NW_Corner___1797396740647_night.png",
     "t": 1797396740647,
     "slot": "night"
+   },
+   {
+    "f": "Braddock_Rd_Backlick_Rd_NW_Corner___1797422726267_dawn.png",
+    "t": 1797422726267,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/Braddock_Rd_Backlick_Rd_NW_Corner_.json"
@@ -106,6 +131,11 @@
     "f": "Franconia_Rd_at_Van_Dorn_St__1797396760822_night.png",
     "t": 1797396760822,
     "slot": "night"
+   },
+   {
+    "f": "Franconia_Rd_at_Van_Dorn_St__1797422726796_dawn.png",
+    "t": 1797422726796,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/Franconia_Rd_at_Van_Dorn_St.json"
@@ -119,6 +149,11 @@
     "f": "I_395_MM_4_NB__1797396774767_night.png",
     "t": 1797396774767,
     "slot": "night"
+   },
+   {
+    "f": "I_395_MM_4_NB__1797422727343_dawn.png",
+    "t": 1797422727343,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_395_MM_4_NB.json"
@@ -132,6 +167,11 @@
     "f": "I_395_MM_4_5_NB__1797396785748_night.png",
     "t": 1797396785748,
     "slot": "night"
+   },
+   {
+    "f": "I_395_MM_4_5_NB__1797422727882_dawn.png",
+    "t": 1797422727882,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_395_MM_4_5_NB.json"
@@ -145,6 +185,11 @@
     "f": "I_395_MM_5_NB__1797396801148_night.png",
     "t": 1797396801148,
     "slot": "night"
+   },
+   {
+    "f": "I_395_MM_5_NB__1797422728433_dawn.png",
+    "t": 1797422728433,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_395_MM_5_NB.json"
@@ -158,6 +203,11 @@
     "f": "I_395_MM_6_2_NB__1797396821523_night.png",
     "t": 1797396821523,
     "slot": "night"
+   },
+   {
+    "f": "I_395_MM_6_2_NB__1797422728953_dawn.png",
+    "t": 1797422728953,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_395_MM_6_2_NB.json"
@@ -171,6 +221,11 @@
     "f": "I_395_MM_7_7_NB__1797396837245_night.png",
     "t": 1797396837245,
     "slot": "night"
+   },
+   {
+    "f": "I_395_MM_7_7_NB__1797422729498_dawn.png",
+    "t": 1797422729498,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_395_MM_7_7_NB.json"
@@ -184,6 +239,11 @@
     "f": "I_395_MM_8_0_SB__1797396838798_night.png",
     "t": 1797396838798,
     "slot": "night"
+   },
+   {
+    "f": "I_395_MM_8_0_SB__1797422730060_dawn.png",
+    "t": 1797422730060,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_395_MM_8_0_SB.json"
@@ -197,6 +257,11 @@
     "f": "I_395_MM_8_4_SB__1797396865833_night.png",
     "t": 1797396865833,
     "slot": "night"
+   },
+   {
+    "f": "I_395_MM_8_4_SB__1797422730606_dawn.png",
+    "t": 1797422730606,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_395_MM_8_4_SB.json"
@@ -210,6 +275,11 @@
     "f": "I_395_MM_8_7_NB__1797396880405_night.png",
     "t": 1797396880405,
     "slot": "night"
+   },
+   {
+    "f": "I_395_MM_8_7_NB__1797422731143_dawn.png",
+    "t": 1797422731143,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_395_MM_8_7_NB.json"
@@ -223,6 +293,11 @@
     "f": "I_395_SB_at_14th_St_Bridge__1797396887246_night.png",
     "t": 1797396887246,
     "slot": "night"
+   },
+   {
+    "f": "I_395_SB_at_14th_St_Bridge__1797422731676_dawn.png",
+    "t": 1797422731676,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_395_SB_at_14th_St_Bridge.json"
@@ -236,6 +311,11 @@
     "f": "I_495_MM_47_4_SB__1797396897725_night.png",
     "t": 1797396897725,
     "slot": "night"
+   },
+   {
+    "f": "I_495_MM_47_4_SB__1797422732229_dawn.png",
+    "t": 1797422732229,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_495_MM_47_4_SB.json"
@@ -249,6 +329,11 @@
     "f": "I_495_MM_48_9_SB__1797396937979_night.png",
     "t": 1797396937979,
     "slot": "night"
+   },
+   {
+    "f": "I_495_MM_48_9_SB__1797422732779_dawn.png",
+    "t": 1797422732779,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_495_MM_48_9_SB.json"
@@ -262,6 +347,11 @@
     "f": "I_495_MM_49_9_NB__1797396974914_night.png",
     "t": 1797396974914,
     "slot": "night"
+   },
+   {
+    "f": "I_495_MM_49_9_NB__1797422733318_dawn.png",
+    "t": 1797422733318,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_495_MM_49_9_NB.json"
@@ -275,6 +365,11 @@
     "f": "I_495_MM_46_1_SB__1797396988701_night.png",
     "t": 1797396988701,
     "slot": "night"
+   },
+   {
+    "f": "I_495_MM_46_1_SB__1797422733884_dawn.png",
+    "t": 1797422733884,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_495_MM_46_1_SB.json"
@@ -288,6 +383,11 @@
     "f": "I_495_MM_46_2_SB__1797396990136_night.png",
     "t": 1797396990136,
     "slot": "night"
+   },
+   {
+    "f": "I_495_MM_46_2_SB__1797422734487_dawn.png",
+    "t": 1797422734487,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_495_MM_46_2_SB.json"
@@ -301,6 +401,11 @@
     "f": "I_495_MM_46_6_SB__1797397026368_night.png",
     "t": 1797397026368,
     "slot": "night"
+   },
+   {
+    "f": "I_495_MM_46_6_SB__1797422735051_dawn.png",
+    "t": 1797422735051,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_495_MM_46_6_SB.json"
@@ -314,6 +419,11 @@
     "f": "I_495_MM_48_2_SB__1797397042180_night.png",
     "t": 1797397042180,
     "slot": "night"
+   },
+   {
+    "f": "I_495_MM_48_2_SB__1797422735565_dawn.png",
+    "t": 1797422735565,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_495_MM_48_2_SB.json"
@@ -327,6 +437,11 @@
     "f": "I_495_MM_48_4_SB__1797397058318_night.png",
     "t": 1797397058318,
     "slot": "night"
+   },
+   {
+    "f": "I_495_MM_48_4_SB__1797422736076_dawn.png",
+    "t": 1797422736076,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_495_MM_48_4_SB.json"
@@ -340,6 +455,11 @@
     "f": "I_495_MM_49_NB__1797397059794_night.png",
     "t": 1797397059794,
     "slot": "night"
+   },
+   {
+    "f": "I_495_MM_49_NB__1797422736622_dawn.png",
+    "t": 1797422736622,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_495_MM_49_NB.json"
@@ -353,6 +473,11 @@
     "f": "I_495_MM_49_1_SB__1797397102173_night.png",
     "t": 1797397102173,
     "slot": "night"
+   },
+   {
+    "f": "I_495_MM_49_1_SB__1797422737157_dawn.png",
+    "t": 1797422737157,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_495_MM_49_1_SB.json"
@@ -366,6 +491,11 @@
     "f": "I_495_MM_50_1_SB__1797397112972_night.png",
     "t": 1797397112972,
     "slot": "night"
+   },
+   {
+    "f": "I_495_MM_50_1_SB__1797422737681_dawn.png",
+    "t": 1797422737681,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_495_MM_50_1_SB.json"
@@ -379,6 +509,11 @@
     "f": "I_495_MM_56_5_SB__1797397124234_night.png",
     "t": 1797397124234,
     "slot": "night"
+   },
+   {
+    "f": "I_495_MM_56_5_SB__1797422738199_dawn.png",
+    "t": 1797422738199,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_495_MM_56_5_SB.json"
@@ -392,6 +527,11 @@
     "f": "I_66_MM_69_4_WB__1797397182212_night.png",
     "t": 1797397182212,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_69_4_WB__1797422738700_dawn.png",
+    "t": 1797422738700,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_69_4_WB.json"
@@ -405,6 +545,11 @@
     "f": "I_66_MM_74_3_WB__1797397212518_night.png",
     "t": 1797397212518,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_74_3_WB__1797422739190_dawn.png",
+    "t": 1797422739190,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_74_3_WB.json"
@@ -418,6 +563,11 @@
     "f": "I_66_MM_62_3_WB__1797397221163_night.png",
     "t": 1797397221163,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_62_3_WB__1797422739696_dawn.png",
+    "t": 1797422739696,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_62_3_WB.json"
@@ -431,6 +581,11 @@
     "f": "I_66_MM_64_8_EB__1797397234818_night.png",
     "t": 1797397234818,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_64_8_EB__1797422740182_dawn.png",
+    "t": 1797422740182,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_64_8_EB.json"
@@ -444,6 +599,11 @@
     "f": "I_66_MM_65_3_WB__1797397247519_night.png",
     "t": 1797397247519,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_65_3_WB__1797422740693_dawn.png",
+    "t": 1797422740693,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_65_3_WB.json"
@@ -457,6 +617,11 @@
     "f": "I_66_MM_66_1_WB__1797397278297_night.png",
     "t": 1797397278297,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_66_1_WB__1797422741189_dawn.png",
+    "t": 1797422741189,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_66_1_WB.json"
@@ -470,6 +635,11 @@
     "f": "I_66_MM_66_8_WB__1797397291224_night.png",
     "t": 1797397291224,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_66_8_WB__1797422741713_dawn.png",
+    "t": 1797422741713,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_66_8_WB.json"
@@ -483,6 +653,11 @@
     "f": "I_66_MM_67_2_EB__1797397314133_night.png",
     "t": 1797397314133,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_67_2_EB__1797422742251_dawn.png",
+    "t": 1797422742251,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_67_2_EB.json"
@@ -496,6 +671,11 @@
     "f": "I_66_MM_67_3_WB__1797397323975_night.png",
     "t": 1797397323975,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_67_3_WB__1797422742749_dawn.png",
+    "t": 1797422742749,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_67_3_WB.json"
@@ -509,6 +689,11 @@
     "f": "I_66_MM_67_8_EB__1797397346264_night.png",
     "t": 1797397346264,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_67_8_EB__1797422743241_dawn.png",
+    "t": 1797422743241,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_67_8_EB.json"
@@ -522,6 +707,11 @@
     "f": "I_66_MM_68_3_EB__1797397356762_night.png",
     "t": 1797397356762,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_68_3_EB__1797422743743_dawn.png",
+    "t": 1797422743743,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_68_3_EB.json"
@@ -535,6 +725,11 @@
     "f": "I_66_MM_68_7_WB__1797397358373_night.png",
     "t": 1797397358373,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_68_7_WB__1797422744291_dawn.png",
+    "t": 1797422744291,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_68_7_WB.json"
@@ -548,6 +743,11 @@
     "f": "I_66_MM_69_1_EB__1797397367781_night.png",
     "t": 1797397367781,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_69_1_EB__1797422744761_dawn.png",
+    "t": 1797422744761,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_69_1_EB.json"
@@ -561,6 +761,11 @@
     "f": "I_66_MM_69_8_EB__1797397380453_night.png",
     "t": 1797397380453,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_69_8_EB__1797422745241_dawn.png",
+    "t": 1797422745241,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_69_8_EB.json"
@@ -574,6 +779,11 @@
     "f": "I_66_MM_70_3_EB__1797397394009_night.png",
     "t": 1797397394009,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_70_3_EB__1797422745738_dawn.png",
+    "t": 1797422745738,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_70_3_EB.json"
@@ -587,6 +797,11 @@
     "f": "I_66_MM_70_3_WB__1797397403970_night.png",
     "t": 1797397403970,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_70_3_WB__1797422746236_dawn.png",
+    "t": 1797422746236,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_70_3_WB.json"
@@ -600,6 +815,11 @@
     "f": "I_66_MM_70_6_WB__1797397418165_night.png",
     "t": 1797397418165,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_70_6_WB__1797422746783_dawn.png",
+    "t": 1797422746783,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_70_6_WB.json"
@@ -613,6 +833,11 @@
     "f": "I_66_MM_71_EB__1797397433103_night.png",
     "t": 1797397433103,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_71_EB__1797422747316_dawn.png",
+    "t": 1797422747316,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_71_EB.json"
@@ -626,6 +851,11 @@
     "f": "I_66_MM_71_3_EB__1797397440020_night.png",
     "t": 1797397440020,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_71_3_EB__1797422747803_dawn.png",
+    "t": 1797422747803,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_71_3_EB.json"
@@ -639,6 +869,11 @@
     "f": "I_66_MM_71_7_WB__1797397451424_night.png",
     "t": 1797397451424,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_71_7_WB__1797422748352_dawn.png",
+    "t": 1797422748352,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_71_7_WB.json"
@@ -652,6 +887,11 @@
     "f": "I_66_MM_72_2_EB__1797397460984_night.png",
     "t": 1797397460984,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_72_2_EB__1797422748836_dawn.png",
+    "t": 1797422748836,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_72_2_EB.json"
@@ -665,6 +905,11 @@
     "f": "I_66_MM_72_9_WB__1797397470944_night.png",
     "t": 1797397470944,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_72_9_WB__1797422749362_dawn.png",
+    "t": 1797422749362,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_72_9_WB.json"
@@ -678,6 +923,11 @@
     "f": "I_66_MM_73_7_WB__1797397480696_night.png",
     "t": 1797397480696,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_73_7_WB__1797422749912_dawn.png",
+    "t": 1797422749912,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_73_7_WB.json"
@@ -691,6 +941,11 @@
     "f": "I_66_MM_73_9_WB__1797397489433_night.png",
     "t": 1797397489433,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_73_9_WB__1797422750413_dawn.png",
+    "t": 1797422750413,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_73_9_WB.json"
@@ -704,6 +959,11 @@
     "f": "I_66_MM_74_8_WB__1797397525848_night.png",
     "t": 1797397525848,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_74_8_WB__1797422750907_dawn.png",
+    "t": 1797422750907,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_74_8_WB.json"
@@ -717,6 +977,11 @@
     "f": "I_66_MM_74_9_WB__1797397528946_night.png",
     "t": 1797397528946,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_74_9_WB__1797422751447_dawn.png",
+    "t": 1797422751447,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_74_9_WB.json"
@@ -730,6 +995,11 @@
     "f": "I_66_MM_75_EB__1797397633179_night.png",
     "t": 1797397633179,
     "slot": "night"
+   },
+   {
+    "f": "I_66_MM_75_EB__1797422751973_dawn.png",
+    "t": 1797422751973,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_MM_75_EB.json"
@@ -743,6 +1013,11 @@
     "f": "I_66_ramp_at_Sycamore_St__1797397651783_night.png",
     "t": 1797397651783,
     "slot": "night"
+   },
+   {
+    "f": "I_66_ramp_at_Sycamore_St__1797422752498_dawn.png",
+    "t": 1797422752498,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_66_ramp_at_Sycamore_St.json"
@@ -756,6 +1031,11 @@
     "f": "I_95_MM_169_NB__1797397686993_night.png",
     "t": 1797397686993,
     "slot": "night"
+   },
+   {
+    "f": "I_95_MM_169_NB__1797422753020_dawn.png",
+    "t": 1797422753020,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_95_MM_169_NB.json"
@@ -769,6 +1049,11 @@
     "f": "I_95_MM_169_8_NB__1797397747479_night.png",
     "t": 1797397747479,
     "slot": "night"
+   },
+   {
+    "f": "I_95_MM_169_8_NB__1797422753566_dawn.png",
+    "t": 1797422753566,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_95_MM_169_8_NB.json"
@@ -782,6 +1067,11 @@
     "f": "I_95_MM_173_SB__1797397758469_night.png",
     "t": 1797397758469,
     "slot": "night"
+   },
+   {
+    "f": "I_95_MM_173_SB__1797422754109_dawn.png",
+    "t": 1797422754109,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_95_MM_173_SB.json"
@@ -795,6 +1085,11 @@
     "f": "I_95_MM_174_1_SB__1797397768184_night.png",
     "t": 1797397768184,
     "slot": "night"
+   },
+   {
+    "f": "I_95_MM_174_1_SB__1797422754661_dawn.png",
+    "t": 1797422754661,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_95_MM_174_1_SB.json"
@@ -808,6 +1103,11 @@
     "f": "I_95_MM_174_5_SB__1797397778906_night.png",
     "t": 1797397778906,
     "slot": "night"
+   },
+   {
+    "f": "I_95_MM_174_5_SB__1797422755207_dawn.png",
+    "t": 1797422755207,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_95_MM_174_5_SB.json"
@@ -821,6 +1121,11 @@
     "f": "I_95_MM_174_8_SB__1797397793988_night.png",
     "t": 1797397793988,
     "slot": "night"
+   },
+   {
+    "f": "I_95_MM_174_8_SB__1797422755773_dawn.png",
+    "t": 1797422755773,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_95_MM_174_8_SB.json"
@@ -834,6 +1139,11 @@
     "f": "I_95_MM_176_SB__1797397799851_night.png",
     "t": 1797397799851,
     "slot": "night"
+   },
+   {
+    "f": "I_95_MM_176_SB__1797422756314_dawn.png",
+    "t": 1797422756314,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_95_MM_176_SB.json"
@@ -847,6 +1157,11 @@
     "f": "I_95_MM_176_5_SB__1797397827612_night.png",
     "t": 1797397827612,
     "slot": "night"
+   },
+   {
+    "f": "I_95_MM_176_5_SB__1797422756872_dawn.png",
+    "t": 1797422756872,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_95_MM_176_5_SB.json"
@@ -860,6 +1175,11 @@
     "f": "I_95_MM_177_1_NB__1797397859551_night.png",
     "t": 1797397859551,
     "slot": "night"
+   },
+   {
+    "f": "I_95_MM_177_1_NB__1797422757384_dawn.png",
+    "t": 1797422757384,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_95_MM_177_1_NB.json"
@@ -873,6 +1193,11 @@
     "f": "I_95_MM_177_3_SB__1797397875612_night.png",
     "t": 1797397875612,
     "slot": "night"
+   },
+   {
+    "f": "I_95_MM_177_3_SB__1797422757912_dawn.png",
+    "t": 1797422757912,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/I_95_MM_177_3_SB.json"
@@ -886,6 +1211,11 @@
     "f": "Jones_Branch_Dr_at_Scotts_Crossing__1797397877810_night.png",
     "t": 1797397877810,
     "slot": "night"
+   },
+   {
+    "f": "Jones_Branch_Dr_at_Scotts_Crossing__1797422758452_dawn.png",
+    "t": 1797422758452,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/Jones_Branch_Dr_at_Scotts_Crossing.json"
@@ -899,6 +1229,11 @@
     "f": "Key_Bridge_at_Gw_Pkwy__1797397890765_night.png",
     "t": 1797397890765,
     "slot": "night"
+   },
+   {
+    "f": "Key_Bridge_at_Gw_Pkwy__1797422758995_dawn.png",
+    "t": 1797422758995,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/Key_Bridge_at_Gw_Pkwy.json"
@@ -912,6 +1247,11 @@
     "f": "LEE_HWY_AT_HIGHLAND_ST___1797397903851_night.png",
     "t": 1797397903851,
     "slot": "night"
+   },
+   {
+    "f": "LEE_HWY_AT_HIGHLAND_ST___1797422759538_dawn.png",
+    "t": 1797422759538,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/LEE_HWY_AT_HIGHLAND_ST_.json"
@@ -925,6 +1265,11 @@
     "f": "LEE_HWY_AT_N_KIRKWOOD_ST__1797397911940_night.png",
     "t": 1797397911940,
     "slot": "night"
+   },
+   {
+    "f": "LEE_HWY_AT_N_KIRKWOOD_ST__1797422760028_dawn.png",
+    "t": 1797422760028,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/LEE_HWY_AT_N_KIRKWOOD_ST.json"
@@ -938,6 +1283,11 @@
     "f": "LEE_HWY_AT_N_GLEBE_RD___1797397923188_night.png",
     "t": 1797397923188,
     "slot": "night"
+   },
+   {
+    "f": "LEE_HWY_AT_N_GLEBE_RD___1797422760565_dawn.png",
+    "t": 1797422760565,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/LEE_HWY_AT_N_GLEBE_RD_.json"
@@ -951,6 +1301,11 @@
     "f": "LEE_HWY_AT_N_HARRISON_ST___1797397984000_night.png",
     "t": 1797397984000,
     "slot": "night"
+   },
+   {
+    "f": "LEE_HWY_AT_N_HARRISON_ST___1797422761119_dawn.png",
+    "t": 1797422761119,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/LEE_HWY_AT_N_HARRISON_ST_.json"
@@ -964,6 +1319,11 @@
     "f": "LEE_HWY_EB_AT_FT_MYER_DR__1797397985816_night.png",
     "t": 1797397985816,
     "slot": "night"
+   },
+   {
+    "f": "LEE_HWY_EB_AT_FT_MYER_DR__1797422761683_dawn.png",
+    "t": 1797422761683,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/LEE_HWY_EB_AT_FT_MYER_DR.json"
@@ -977,6 +1337,11 @@
     "f": "LORCOM_LANE_AT_FILLMORE_ST__1797398009748_night.png",
     "t": 1797398009748,
     "slot": "night"
+   },
+   {
+    "f": "LORCOM_LANE_AT_FILLMORE_ST__1797422762171_dawn.png",
+    "t": 1797422762171,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/LORCOM_LANE_AT_FILLMORE_ST.json"
@@ -990,6 +1355,11 @@
     "f": "Lee_Hwy_EB_at_North_Fort_Myer_Dr__1797398019165_night.png",
     "t": 1797398019165,
     "slot": "night"
+   },
+   {
+    "f": "Lee_Hwy_EB_at_North_Fort_Myer_Dr__1797422762677_dawn.png",
+    "t": 1797422762677,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/Lee_Hwy_EB_at_North_Fort_Myer_Dr.json"
@@ -1003,6 +1373,11 @@
     "f": "Lee_Hwy_at_Fairfax_Dr__1797398044105_night.png",
     "t": 1797398044105,
     "slot": "night"
+   },
+   {
+    "f": "Lee_Hwy_at_Fairfax_Dr__1797422763222_dawn.png",
+    "t": 1797422763222,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/Lee_Hwy_at_Fairfax_Dr.json"
@@ -1016,6 +1391,11 @@
     "f": "Lee_Hwy_at_Sycamore_St__1797398057855_night.png",
     "t": 1797398057855,
     "slot": "night"
+   },
+   {
+    "f": "Lee_Hwy_at_Sycamore_St__1797422763768_dawn.png",
+    "t": 1797422763768,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/Lee_Hwy_at_Sycamore_St.json"
@@ -1029,6 +1409,11 @@
     "f": "Lee_Hwy_at_Veitch__1797398070339_night.png",
     "t": 1797398070339,
     "slot": "night"
+   },
+   {
+    "f": "Lee_Hwy_at_Veitch__1797422764534_dawn.png",
+    "t": 1797422764534,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/Lee_Hwy_at_Veitch.json"
@@ -1042,6 +1427,11 @@
     "f": "N_Glebe_Rd_at_18th_St_North__1797398106665_night.png",
     "t": 1797398106665,
     "slot": "night"
+   },
+   {
+    "f": "N_Glebe_Rd_at_18th_St_North__1797422765073_dawn.png",
+    "t": 1797422765073,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/N_Glebe_Rd_at_18th_St_North.json"
@@ -1055,6 +1445,11 @@
     "f": "N_Glebe_Rd_at_North_Carlin_Springs_Rd__1797398142480_night.png",
     "t": 1797398142480,
     "slot": "night"
+   },
+   {
+    "f": "N_Glebe_Rd_at_North_Carlin_Springs_Rd__1797422765649_dawn.png",
+    "t": 1797422765649,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/N_Glebe_Rd_at_North_Carlin_Springs_Rd.json"
@@ -1068,6 +1463,11 @@
     "f": "N_Glebe_Rd_at_North_Pershing_Dr__1797398151414_night.png",
     "t": 1797398151414,
     "slot": "night"
+   },
+   {
+    "f": "N_Glebe_Rd_at_North_Pershing_Dr__1797422766204_dawn.png",
+    "t": 1797422766204,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/N_Glebe_Rd_at_North_Pershing_Dr.json"
@@ -1081,6 +1481,11 @@
     "f": "N_GLEBE_RD_AT_N_FAIRFAX_DR___1797398177570_night.png",
     "t": 1797398177570,
     "slot": "night"
+   },
+   {
+    "f": "N_GLEBE_RD_AT_N_FAIRFAX_DR___1797422766703_dawn.png",
+    "t": 1797422766703,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/N_GLEBE_RD_AT_N_FAIRFAX_DR_.json"
@@ -1094,6 +1499,11 @@
     "f": "N_GLEBE_ROAD_AT_WASHINGTON_BLVD__1797398213028_night.png",
     "t": 1797398213028,
     "slot": "night"
+   },
+   {
+    "f": "N_GLEBE_ROAD_AT_WASHINGTON_BLVD__1797422767197_dawn.png",
+    "t": 1797422767197,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/N_GLEBE_ROAD_AT_WASHINGTON_BLVD.json"
@@ -1107,6 +1517,11 @@
     "f": "OLD_DOMINION_DR_AT_26TH_ST__1797398233907_night.png",
     "t": 1797398233907,
     "slot": "night"
+   },
+   {
+    "f": "OLD_DOMINION_DR_AT_26TH_ST__1797422767726_dawn.png",
+    "t": 1797422767726,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/OLD_DOMINION_DR_AT_26TH_ST.json"
@@ -1120,6 +1535,11 @@
     "f": "OLD_DOMINION_DR_AT_WAKEFIELD_ST___1797398260660_night.png",
     "t": 1797398260660,
     "slot": "night"
+   },
+   {
+    "f": "OLD_DOMINION_DR_AT_WAKEFIELD_ST___1797422768331_dawn.png",
+    "t": 1797422768331,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/OLD_DOMINION_DR_AT_WAKEFIELD_ST_.json"
@@ -1133,6 +1553,11 @@
     "f": "RT_1_AT_33RD_ST___1797398279080_night.png",
     "t": 1797398279080,
     "slot": "night"
+   },
+   {
+    "f": "RT_1_AT_33RD_ST___1797422768859_dawn.png",
+    "t": 1797422768859,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/RT_1_AT_33RD_ST_.json"
@@ -1146,6 +1571,11 @@
     "f": "RT_1_AT_GLEBE_RD___1797398300522_night.png",
     "t": 1797398300522,
     "slot": "night"
+   },
+   {
+    "f": "RT_1_AT_GLEBE_RD___1797422769386_dawn.png",
+    "t": 1797422769386,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/RT_1_AT_GLEBE_RD_.json"
@@ -1159,6 +1589,11 @@
     "f": "RT_50_AT_CARLIN_SPRINGS__1797398344573_night.png",
     "t": 1797398344573,
     "slot": "night"
+   },
+   {
+    "f": "RT_50_AT_CARLIN_SPRINGS__1797422769975_dawn.png",
+    "t": 1797422769975,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/RT_50_AT_CARLIN_SPRINGS.json"
@@ -1172,6 +1607,11 @@
     "f": "RT_613_MM_5_5_NB__1797398370108_night.png",
     "t": 1797398370108,
     "slot": "night"
+   },
+   {
+    "f": "RT_613_MM_5_5_NB__1797422770541_dawn.png",
+    "t": 1797422770541,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/RT_613_MM_5_5_NB.json"
@@ -1185,6 +1625,11 @@
     "f": "RT_613_MM_6_1_NB__1797398410410_night.png",
     "t": 1797398410410,
     "slot": "night"
+   },
+   {
+    "f": "RT_613_MM_6_1_NB__1797422771093_dawn.png",
+    "t": 1797422771093,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/RT_613_MM_6_1_NB.json"
@@ -1198,6 +1643,11 @@
     "f": "RT_644_EB_Fleet_Dr___1797398424316_night.png",
     "t": 1797398424316,
     "slot": "night"
+   },
+   {
+    "f": "RT_644_EB_Fleet_Dr___1797422771650_dawn.png",
+    "t": 1797422771650,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/RT_644_EB_Fleet_Dr_.json"
@@ -1211,6 +1661,11 @@
     "f": "RT_644_SB_Beulah_St___1797398435004_night.png",
     "t": 1797398435004,
     "slot": "night"
+   },
+   {
+    "f": "RT_644_SB_Beulah_St___1797422772205_dawn.png",
+    "t": 1797422772205,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/RT_644_SB_Beulah_St_.json"
@@ -1224,6 +1679,11 @@
     "f": "RT_650_MM_3_3_NB__1797398443887_night.png",
     "t": 1797398443887,
     "slot": "night"
+   },
+   {
+    "f": "RT_650_MM_3_3_NB__1797422772761_dawn.png",
+    "t": 1797422772761,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/RT_650_MM_3_3_NB.json"
@@ -1237,6 +1697,11 @@
     "f": "Richmond_Hwy_at_23rd_St__1797398458865_night.png",
     "t": 1797398458865,
     "slot": "night"
+   },
+   {
+    "f": "Richmond_Hwy_at_23rd_St__1797422773280_dawn.png",
+    "t": 1797422773280,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/Richmond_Hwy_at_23rd_St.json"
@@ -1250,6 +1715,11 @@
     "f": "Richmond_Hwy_at_Potomac_Ave__1797398461199_night.png",
     "t": 1797398461199,
     "slot": "night"
+   },
+   {
+    "f": "Richmond_Hwy_at_Potomac_Ave__1797422773851_dawn.png",
+    "t": 1797422773851,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/Richmond_Hwy_at_Potomac_Ave.json"
@@ -1263,6 +1733,11 @@
     "f": "S_Glebe_Rd_at_Potomac_Rd__1797398462371_night.png",
     "t": 1797398462371,
     "slot": "night"
+   },
+   {
+    "f": "S_Glebe_Rd_at_Potomac_Rd__1797422774445_dawn.png",
+    "t": 1797422774445,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/S_Glebe_Rd_at_Potomac_Rd.json"
@@ -1276,6 +1751,11 @@
     "f": "S_GLEBE_RD_AT_12TH_ST___1797398481903_night.png",
     "t": 1797398481903,
     "slot": "night"
+   },
+   {
+    "f": "S_GLEBE_RD_AT_12TH_ST___1797422774996_dawn.png",
+    "t": 1797422774996,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/S_GLEBE_RD_AT_12TH_ST_.json"
@@ -1289,6 +1769,11 @@
     "f": "S_GLEBE_RD_AT_EADS_ST___1797398494769_night.png",
     "t": 1797398494769,
     "slot": "night"
+   },
+   {
+    "f": "S_GLEBE_RD_AT_EADS_ST___1797422775556_dawn.png",
+    "t": 1797422775556,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/S_GLEBE_RD_AT_EADS_ST_.json"
@@ -1302,6 +1787,11 @@
     "f": "S_GLEBE_RD_AT_I395_OFF_RAMPLEE_HWY_AT_MONROE_ST__1797398496217_night.png",
     "t": 1797398496217,
     "slot": "night"
+   },
+   {
+    "f": "S_GLEBE_RD_AT_I395_OFF_RAMPLEE_HWY_AT_MONROE_ST__1797422776102_dawn.png",
+    "t": 1797422776102,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/S_GLEBE_RD_AT_I395_OFF_RAMPLEE_HWY_AT_MONROE_ST.json"
@@ -1315,6 +1805,11 @@
     "f": "S_GLEBE_RD_AT_SHIRLINGTON_RD___1797398507792_night.png",
     "t": 1797398507792,
     "slot": "night"
+   },
+   {
+    "f": "S_GLEBE_RD_AT_SHIRLINGTON_RD___1797422776634_dawn.png",
+    "t": 1797422776634,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/S_GLEBE_RD_AT_SHIRLINGTON_RD_.json"
@@ -1328,6 +1823,11 @@
     "f": "S_GLEBE_RD_AT_WALTER_REED_DR__1797398515197_night.png",
     "t": 1797398515197,
     "slot": "night"
+   },
+   {
+    "f": "S_GLEBE_RD_AT_WALTER_REED_DR__1797422777199_dawn.png",
+    "t": 1797422777199,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/S_GLEBE_RD_AT_WALTER_REED_DR.json"
@@ -1341,6 +1841,11 @@
     "f": "SHIRLINGTON_RD_AT_ARLINGTON_MILL__1797398530868_night.png",
     "t": 1797398530868,
     "slot": "night"
+   },
+   {
+    "f": "SHIRLINGTON_RD_AT_ARLINGTON_MILL__1797422777744_dawn.png",
+    "t": 1797422777744,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/SHIRLINGTON_RD_AT_ARLINGTON_MILL.json"
@@ -1354,6 +1859,11 @@
     "f": "SHIRLINGTON_RD_AT_CAMPBELL_ST___1797398542870_night.png",
     "t": 1797398542870,
     "slot": "night"
+   },
+   {
+    "f": "SHIRLINGTON_RD_AT_CAMPBELL_ST___1797422778320_dawn.png",
+    "t": 1797422778320,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/SHIRLINGTON_RD_AT_CAMPBELL_ST_.json"
@@ -1367,6 +1877,11 @@
     "f": "Spring_Hill_Rd_NB_Jones_Branch__1797398559125_night.png",
     "t": 1797398559125,
     "slot": "night"
+   },
+   {
+    "f": "Spring_Hill_Rd_NB_Jones_Branch__1797422778819_dawn.png",
+    "t": 1797422778819,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/Spring_Hill_Rd_NB_Jones_Branch.json"
@@ -1380,6 +1895,11 @@
     "f": "US_1_NB_at_Frye_Rd___1797398600054_night.png",
     "t": 1797398600054,
     "slot": "night"
+   },
+   {
+    "f": "US_1_NB_at_Frye_Rd___1797422779437_dawn.png",
+    "t": 1797422779437,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/US_1_NB_at_Frye_Rd_.json"
@@ -1393,6 +1913,11 @@
     "f": "US_1_NB_at_Lockheed_Blvd___1797398607307_night.png",
     "t": 1797398607307,
     "slot": "night"
+   },
+   {
+    "f": "US_1_NB_at_Lockheed_Blvd___1797422779997_dawn.png",
+    "t": 1797422779997,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/US_1_NB_at_Lockheed_Blvd_.json"
@@ -1406,6 +1931,11 @@
     "f": "US_1_NB_at_Mt_Vernon_Hwy__1797398621210_night.png",
     "t": 1797398621210,
     "slot": "night"
+   },
+   {
+    "f": "US_1_NB_at_Mt_Vernon_Hwy__1797422780563_dawn.png",
+    "t": 1797422780563,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/US_1_NB_at_Mt_Vernon_Hwy.json"
@@ -1419,6 +1949,11 @@
     "f": "US_1_NB_at_Sherwood_Hall__1797398632944_night.png",
     "t": 1797398632944,
     "slot": "night"
+   },
+   {
+    "f": "US_1_NB_at_Sherwood_Hall__1797422781123_dawn.png",
+    "t": 1797422781123,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/US_1_NB_at_Sherwood_Hall.json"
@@ -1432,6 +1967,11 @@
     "f": "US_1_SB_at_Beacon_Hill_Rd___1797398644099_night.png",
     "t": 1797398644099,
     "slot": "night"
+   },
+   {
+    "f": "US_1_SB_at_Beacon_Hill_Rd___1797422781629_dawn.png",
+    "t": 1797422781629,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/US_1_SB_at_Beacon_Hill_Rd_.json"
@@ -1445,6 +1985,11 @@
     "f": "US_1_SB_at_Franklin_St___1797398664294_night.png",
     "t": 1797398664294,
     "slot": "night"
+   },
+   {
+    "f": "US_1_SB_at_Franklin_St___1797422782160_dawn.png",
+    "t": 1797422782160,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/US_1_SB_at_Franklin_St_.json"
@@ -1458,6 +2003,11 @@
     "f": "US_1_SB_at_Sacramento_Dr___1797398678191_night.png",
     "t": 1797398678191,
     "slot": "night"
+   },
+   {
+    "f": "US_1_SB_at_Sacramento_Dr___1797422782672_dawn.png",
+    "t": 1797422782672,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/US_1_SB_at_Sacramento_Dr_.json"
@@ -1471,6 +2021,11 @@
     "f": "US_29_MM_238_NB__1797398688944_night.png",
     "t": 1797398688944,
     "slot": "night"
+   },
+   {
+    "f": "US_29_MM_238_NB__1797422783207_dawn.png",
+    "t": 1797422783207,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/US_29_MM_238_NB.json"
@@ -1484,6 +2039,11 @@
     "f": "US_50_MM_75_2_WB__1797398703459_night.png",
     "t": 1797398703459,
     "slot": "night"
+   },
+   {
+    "f": "US_50_MM_75_2_WB__1797422783756_dawn.png",
+    "t": 1797422783756,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/US_50_MM_75_2_WB.json"
@@ -1497,6 +2057,11 @@
     "f": "US_50_MM_77_EB__1797398755721_night.png",
     "t": 1797398755721,
     "slot": "night"
+   },
+   {
+    "f": "US_50_MM_77_EB__1797422784355_dawn.png",
+    "t": 1797422784355,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/US_50_MM_77_EB.json"
@@ -1510,6 +2075,11 @@
     "f": "US_50_MM_78_9_EB__1797398776060_night.png",
     "t": 1797398776060,
     "slot": "night"
+   },
+   {
+    "f": "US_50_MM_78_9_EB__1797422784913_dawn.png",
+    "t": 1797422784913,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/US_50_MM_78_9_EB.json"
@@ -1523,6 +2093,11 @@
     "f": "VA_123_MM_22_6_SB__1797398789274_night.png",
     "t": 1797398789274,
     "slot": "night"
+   },
+   {
+    "f": "VA_123_MM_22_6_SB__1797422785417_dawn.png",
+    "t": 1797422785417,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/VA_123_MM_22_6_SB.json"
@@ -1536,6 +2111,11 @@
     "f": "VA_123_MM_24_3_NB__1797398796920_night.png",
     "t": 1797398796920,
     "slot": "night"
+   },
+   {
+    "f": "VA_123_MM_24_3_NB__1797422785938_dawn.png",
+    "t": 1797422785938,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/VA_123_MM_24_3_NB.json"
@@ -1549,6 +2129,11 @@
     "f": "VA_236_MM_9_0_WB__1797398831654_night.png",
     "t": 1797398831654,
     "slot": "night"
+   },
+   {
+    "f": "VA_236_MM_9_0_WB__1797422786472_dawn.png",
+    "t": 1797422786472,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/VA_236_MM_9_0_WB.json"
@@ -1562,6 +2147,11 @@
     "f": "VA_241_MM_1_2_SB__1797398833076_night.png",
     "t": 1797398833076,
     "slot": "night"
+   },
+   {
+    "f": "VA_241_MM_1_2_SB__1797422786967_dawn.png",
+    "t": 1797422786967,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/VA_241_MM_1_2_SB.json"
@@ -1575,6 +2165,11 @@
     "f": "VA_241_MM_1_5_NB__1797398890174_night.png",
     "t": 1797398890174,
     "slot": "night"
+   },
+   {
+    "f": "VA_241_MM_1_5_NB__1797422787500_dawn.png",
+    "t": 1797422787500,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/VA_241_MM_1_5_NB.json"
@@ -1588,6 +2183,11 @@
     "f": "VA_27_MM_1_6_WB__1797398897506_night.png",
     "t": 1797398897506,
     "slot": "night"
+   },
+   {
+    "f": "VA_27_MM_1_6_WB__1797422788035_dawn.png",
+    "t": 1797422788035,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/VA_27_MM_1_6_WB.json"
@@ -1601,6 +2201,11 @@
     "f": "VA_27_WB_at_Columbia_Pike__1797398917553_night.png",
     "t": 1797398917553,
     "slot": "night"
+   },
+   {
+    "f": "VA_27_WB_at_Columbia_Pike__1797422788567_dawn.png",
+    "t": 1797422788567,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/VA_27_WB_at_Columbia_Pike.json"
@@ -1614,6 +2219,11 @@
     "f": "VA_617_MM_9_7_SB__1797398927522_night.png",
     "t": 1797398927522,
     "slot": "night"
+   },
+   {
+    "f": "VA_617_MM_9_7_SB__1797422789114_dawn.png",
+    "t": 1797422789114,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/VA_617_MM_9_7_SB.json"
@@ -1692,6 +2302,11 @@
     "f": "VA_7_MM_62_6_EB__1797398993334_night.png",
     "t": 1797398993334,
     "slot": "night"
+   },
+   {
+    "f": "VA_7_MM_62_6_EB__1797422789645_dawn.png",
+    "t": 1797422789645,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/VA_7_MM_62_6_EB.json"
@@ -1705,6 +2320,11 @@
     "f": "VA_7_MM_65_WB__1797399001559_night.png",
     "t": 1797399001559,
     "slot": "night"
+   },
+   {
+    "f": "VA_7_MM_65_WB__1797422790180_dawn.png",
+    "t": 1797422790180,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/VA_7_MM_65_WB.json"
@@ -1718,6 +2338,11 @@
     "f": "VA_7_MM_65_1_WB__1797399022398_night.png",
     "t": 1797399022398,
     "slot": "night"
+   },
+   {
+    "f": "VA_7_MM_65_1_WB__1797422790737_dawn.png",
+    "t": 1797422790737,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/VA_7_MM_65_1_WB.json"
@@ -1731,6 +2356,11 @@
     "f": "VA_7_MM_67_4_EB__1797399032962_night.png",
     "t": 1797399032962,
     "slot": "night"
+   },
+   {
+    "f": "VA_7_MM_67_4_EB__1797422791270_dawn.png",
+    "t": 1797422791270,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/VA_7_MM_67_4_EB.json"
@@ -1744,6 +2374,11 @@
     "f": "WILSON_BLVD_AT_GLEBE_RD___1797399049585_night.png",
     "t": 1797399049585,
     "slot": "night"
+   },
+   {
+    "f": "WILSON_BLVD_AT_GLEBE_RD___1797422791823_dawn.png",
+    "t": 1797422791823,
+    "slot": "dawn"
    }
   ],
   "osm": "osm/WILSON_BLVD_AT_GLEBE_RD_.json"
