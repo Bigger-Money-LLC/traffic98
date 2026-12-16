@@ -303,9 +303,18 @@ const laneTo = (net, l, i, o) => nClamp(l + (laneRange(net, i, o)[2] || 0), 0, n
 function laneRange(net, i, o) {
   const key = i + '|' + o, m = (net._lr ||= new Map());
   let r = m.get(key);
-  if (!r) { r = laneRule(net, i, o); m.set(key, r); }
+  if (!r) {
+    r = laneRule(net, i, o);
+    // weave: roads merge and split again within a few car lengths (OSM puts the merge point at the end of the gore;
+    // the real ramp runs alongside and drivers cross over before it). Lane-changing across 2-3 lanes in 25 m is
+    // impossible, so every lane may take either branch there - otherwise half the cars missed their exit
+    if (net.flow?.[net.edges[i].to] === 'fork' && net.flow[net.edges[i].from] === 'merge' && net.edges[i].len < WEAVE_LEN)
+      r = [0, nlOf(net, i) - 1, r[2]];
+    m.set(key, r);
+  }
   return r;
 }
+const WEAVE_LEN = 120;   // m, merge->split piece shorter than this is a free weave
 const FORK_ANG = 0.6;
 function sideOf(net, node, h, eid, out) {   // + = left of heading h, for a point ~40 m along edge eid from the node
   const e = net.edges[eid], q = edgePoint(e, out ? Math.min(40, e.len) : Math.max(0, e.len - 40)), N0 = net.nodes[node];
@@ -596,6 +605,13 @@ function boxClash(net, node, a, b) {
     if ((a.outLane || 0) !== (b.outLane || 0) || a.past || b.past) return false;
     return a.inEdge !== b.inEdge || (a.inLane || 0) !== (b.inLane || 0);
   }
+  // same approach, different exits: paths cross only if the lanes swap sides (a weave - roads merge and split again
+  // within a few metres, see laneRange); a normal exit takes the lanes on its own side, so they never do
+  if (a.inEdge === b.inEdge) {
+    if (a.past || b.past || a.inLane === b.inLane) return false;
+    const pos = (x) => (x.outLane || 0) - (laneRange(net, x.inEdge, x.outEdge)[2] || 0);   // out lane, in in-road lanes
+    return (a.inLane - b.inLane) * (pos(a) - pos(b)) < 0;
+  }
   return movesConflict(net, node, a.inEdge, a.outEdge, b.inEdge, b.outEdge);
 }
 function moveLevel(S, node, i, o, signal) {
@@ -620,7 +636,7 @@ function mayEnter(S, c, J) {
   const head = {};
   for (const o of S.claimAt[J.node] || []) {   // cars that claimed this junction (index built in stepNet)
     const k = o.claim;
-    if (o === c || !k || k.node !== J.node || k.inEdge === J.inEdge || k.inside || (k.red && !k.go) || (k.wrong && !k.go)) continue;
+    if (o === c || !k || k.node !== J.node || (k.inEdge === J.inEdge && (k.inLane || 0) === (J.inLane || 0)) || k.inside || (k.red && !k.go) || (k.wrong && !k.go)) continue;
     const hk = k.inEdge + '~' + (k.inLane || 0);   // front car of each LANE of each approach
     if (!head[hk] || k.dist < head[hk].claim.dist) head[hk] = o;
   }

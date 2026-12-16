@@ -280,12 +280,33 @@ const osmLonLat = (proj, x, y) => [proj.lon0 + x / proj.kx, proj.lat0 + y / proj
 // A trip: enter at a map edge, wander the streets (mostly straight on, sometimes turning, no U-turns),
 // leave at another edge. shortcut: random-walk trips stand in for real origin-destination demand (design 11i).
 // S (optional): time-of-day lean (tod.js): at each junction lean toward the exit heading the commute way
+// freeway refs a ramp starting with edge o leads onto (follows the ramp up to 6 pieces), for osmRoute
+const isFast = (e) => e.cls === 'motorway' || e.cls === 'trunk';
+const refsOf = (e) => (e.ref ? e.ref.split(';').map((x) => x.trim()) : [e.name]);
+function rampOnto(net, o) {
+  const m = (net._rampOnto ||= {});
+  if (m[o]) return m[o];
+  const out = new Set();
+  let front = [o];
+  for (let d = 0; d < 6 && front.length; d++) {
+    const nx = [];
+    for (const id of front) {
+      const e = net.edges[id];
+      if (isFast(e)) { refsOf(e).forEach((r) => out.add(r)); continue; }
+      if (!/_link$/.test(e.cls)) continue;
+      for (const k of net.outs[e.to]) if (net.edges[k].to !== e.from) nx.push(k);
+    }
+    front = nx;
+  }
+  return (m[o] = out);
+}
 function osmRoute(net, first, rnd, maxN = 120, S = null) {
   const lean = S && S.tod && S.tod.b ? S : null;
   const route = [first];
-  let cur = first;
+  let cur = first, left = null;   // the freeway this trip just got off: {refs, d = metres driven since}
   while (route.length < maxN) {
     const e = net.edges[cur];
+    if (left) left.d += e.len;
     if (net.deg[e.to] <= 1) return route;   // reached a map edge / dead end: trip over
     let opts = net.outs[e.to].filter((o) => net.edges[o].to !== e.from && Math.abs(turnAngle(net, cur, o)) < 2.6);   // no U-turns
     // hairpin bends drawn in OSM make every exit look like a U-turn: then go by nodes, not angles. Never turn back to
@@ -294,10 +315,15 @@ function osmRoute(net, first, rnd, maxN = 120, S = null) {
     if (!opts.length) return route;
     const wts = opts.map((o) => {
       const ta = Math.abs(turnAngle(net, cur, o));
-      return (ta < 0.5 ? 4 : 1) * (net.edges[o].rank >= e.rank ? 2 : 1) * (lean ? todTurn(lean, o) : 1);   // prefer straight, prefer staying on big roads
+      // nobody gets off a freeway to take the next on-ramp straight back onto it (a random walk did, all the time:
+      // on a Texas frontage road that's a 4-lane cut-across in 200 m, and half those cars missed the ramp)
+      const back = left && left.d < 3000 && !isFast(e) && /_link$/.test(net.edges[o].cls) && [...rampOnto(net, o)].some((r) => left.refs.includes(r));
+      return (ta < 0.5 ? 4 : 1) * (net.edges[o].rank >= e.rank ? 2 : 1) * (lean ? todTurn(lean, o) : 1) * (back ? 0.03 : 1);   // prefer straight, prefer staying on big roads
     });
     let x = rnd() * wts.reduce((a, b) => a + b, 0), k = 0;
     while ((x -= wts[k]) > 0) k++;
+    if (isFast(e) && !isFast(net.edges[opts[k]])) left = { refs: refsOf(e), d: 0 };
+    else if (isFast(net.edges[opts[k]])) left = null;
     cur = opts[k];
     route.push(cur);
   }
