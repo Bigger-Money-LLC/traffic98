@@ -1,0 +1,1751 @@
+{
+ "316003": {
+  "id": "md:e700100700340088004502366d235daa",
+  "lat": 38.792786,
+  "lon": -77.03535,
+  "files": [],
+  "osm": "osm/316003.json"
+ },
+ "12th St S at South Clark St": {
+  "id": "va:3432",
+  "lat": 38.862897,
+  "lon": -77.051256,
+  "files": [
+   {
+    "f": "12th_St_S_at_South_Clark_St__1797396683901_night.png",
+    "t": 1797396683901,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/12th_St_S_at_South_Clark_St.json"
+ },
+ "26th Rd S at South Glebe Rd": {
+  "id": "va:3070",
+  "lat": 38.845128,
+  "lon": -77.07817,
+  "files": [
+   {
+    "f": "26th_Rd_S_at_South_Glebe_Rd__1797396693384_night.png",
+    "t": 1797396693384,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/26th_Rd_S_at_South_Glebe_Rd.json"
+ },
+ "Army Navy Dr at South Eads St": {
+  "id": "va:3384",
+  "lat": 38.864942,
+  "lon": -77.054445,
+  "files": [
+   {
+    "f": "Army_Navy_Dr_at_South_Eads_St__1797396717794_night.png",
+    "t": 1797396717794,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/Army_Navy_Dr_at_South_Eads_St.json"
+ },
+ "Army Navy Dr at South Hayes St": {
+  "id": "va:3484",
+  "lat": 38.865397,
+  "lon": -77.05867,
+  "files": [
+   {
+    "f": "Army_Navy_Dr_at_South_Hayes_St__1797396719529_night.png",
+    "t": 1797396719529,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/Army_Navy_Dr_at_South_Hayes_St.json"
+ },
+ "Braddock Rd & Backlick Rd (NW Corner)": {
+  "id": "va:1033",
+  "lat": 38.812006,
+  "lon": -77.186658,
+  "files": [
+   {
+    "f": "Braddock_Rd_Backlick_Rd_NW_Corner___1797396740647_night.png",
+    "t": 1797396740647,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/Braddock_Rd_Backlick_Rd_NW_Corner_.json"
+ },
+ "Braddock Rd at Ox Rd": {
+  "id": "va:3569",
+  "lat": 38.82717,
+  "lon": -77.3162,
+  "files": [
+   {
+    "f": "Braddock_Rd_at_Ox_Rd__1797396741959_night.png",
+    "t": 1797396741959,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/Braddock_Rd_at_Ox_Rd.json"
+ },
+ "Broad St at 4th St": {
+  "id": "va:3061",
+  "lat": 37.543495,
+  "lon": -77.438345,
+  "files": [
+   {
+    "f": "Broad_St_at_4th_St__1797396750923_night.png",
+    "t": 1797396750923,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/Broad_St_at_4th_St.json"
+ },
+ "Franconia Rd at Van Dorn St": {
+  "id": "va:2024",
+  "lat": 38.78386,
+  "lon": -77.1363,
+  "files": [
+   {
+    "f": "Franconia_Rd_at_Van_Dorn_St__1797396760822_night.png",
+    "t": 1797396760822,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/Franconia_Rd_at_Van_Dorn_St.json"
+ },
+ "I-395 / MM 4 / NB": {
+  "id": "va:2142",
+  "lat": 38.8298,
+  "lon": -77.113,
+  "files": [
+   {
+    "f": "I_395_MM_4_NB__1797396774767_night.png",
+    "t": 1797396774767,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_395_MM_4_NB.json"
+ },
+ "I-395 / MM 4.5 / NB": {
+  "id": "va:2000",
+  "lat": 38.8342,
+  "lon": -77.096876,
+  "files": [
+   {
+    "f": "I_395_MM_4_5_NB__1797396785748_night.png",
+    "t": 1797396785748,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_395_MM_4_5_NB.json"
+ },
+ "I-395 / MM 5 /NB": {
+  "id": "va:f79ff47dc3d345dbb1de426e",
+  "lat": 38.8322,
+  "lon": -77.104808,
+  "files": [
+   {
+    "f": "I_395_MM_5_NB__1797396801148_night.png",
+    "t": 1797396801148,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_395_MM_5_NB.json"
+ },
+ "I-395 / MM 6.2 / NB": {
+  "id": "va:1005",
+  "lat": 38.8403,
+  "lon": -77.084084,
+  "files": [
+   {
+    "f": "I_395_MM_6_2_NB__1797396821523_night.png",
+    "t": 1797396821523,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_395_MM_6_2_NB.json"
+ },
+ "I-395 / MM 7.7 / NB": {
+  "id": "va:4802",
+  "lat": 38.8583,
+  "lon": -77.069884,
+  "files": [
+   {
+    "f": "I_395_MM_7_7_NB__1797396837245_night.png",
+    "t": 1797396837245,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_395_MM_7_7_NB.json"
+ },
+ "I-395 / MM 8.0 / SB": {
+  "id": "va:4803",
+  "lat": 38.8648,
+  "lon": -77.069756,
+  "files": [
+   {
+    "f": "I_395_MM_8_0_SB__1797396838798_night.png",
+    "t": 1797396838798,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_395_MM_8_0_SB.json"
+ },
+ "I-395 / MM 8.4 / SB": {
+  "id": "va:722",
+  "lat": 38.8674,
+  "lon": -77.062848,
+  "files": [
+   {
+    "f": "I_395_MM_8_4_SB__1797396865833_night.png",
+    "t": 1797396865833,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_395_MM_8_4_SB.json"
+ },
+ "I-395 / MM 8.7 / NB": {
+  "id": "va:579",
+  "lat": 38.8653,
+  "lon": -77.056196,
+  "files": [
+   {
+    "f": "I_395_MM_8_7_NB__1797396880405_night.png",
+    "t": 1797396880405,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_395_MM_8_7_NB.json"
+ },
+ "I-395 SB at 14th St. Bridge": {
+  "id": "va:2154",
+  "lat": 38.873971,
+  "lon": -77.044308,
+  "files": [
+   {
+    "f": "I_395_SB_at_14th_St_Bridge__1797396887246_night.png",
+    "t": 1797396887246,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_395_SB_at_14th_St_Bridge.json"
+ },
+ "I-495  / MM 47.4 / SB": {
+  "id": "va:2020",
+  "lat": 38.90426,
+  "lon": -77.2165,
+  "files": [
+   {
+    "f": "I_495_MM_47_4_SB__1797396897725_night.png",
+    "t": 1797396897725,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_495_MM_47_4_SB.json"
+ },
+ "I-495  / MM 48.9 / SB": {
+  "id": "va:597",
+  "lat": 38.88482,
+  "lon": -77.2219,
+  "files": [
+   {
+    "f": "I_495_MM_48_9_SB__1797396937979_night.png",
+    "t": 1797396937979,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_495_MM_48_9_SB.json"
+ },
+ "I-495  / MM 49.9 / NB": {
+  "id": "va:882",
+  "lat": 38.87173,
+  "lon": -77.22014,
+  "files": [
+   {
+    "f": "I_495_MM_49_9_NB__1797396974914_night.png",
+    "t": 1797396974914,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_495_MM_49_9_NB.json"
+ },
+ "I-495 / MM 46.1 / SB": {
+  "id": "va:741",
+  "lat": 38.92598,
+  "lon": -77.2141,
+  "files": [
+   {
+    "f": "I_495_MM_46_1_SB__1797396988701_night.png",
+    "t": 1797396988701,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_495_MM_46_1_SB.json"
+ },
+ "I-495 / MM 46.2 / SB": {
+  "id": "va:2162",
+  "lat": 38.921737,
+  "lon": -77.216811,
+  "files": [
+   {
+    "f": "I_495_MM_46_2_SB__1797396990136_night.png",
+    "t": 1797396990136,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_495_MM_46_2_SB.json"
+ },
+ "I-495 / MM 46.6 / SB": {
+  "id": "va:f49183c0dab54004904abee7",
+  "lat": 38.913968,
+  "lon": -77.218176,
+  "files": [
+   {
+    "f": "I_495_MM_46_6_SB__1797397026368_night.png",
+    "t": 1797397026368,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_495_MM_46_6_SB.json"
+ },
+ "I-495 / MM 48.2 / SB": {
+  "id": "va:1734",
+  "lat": 38.89278,
+  "lon": -77.2169,
+  "files": [
+   {
+    "f": "I_495_MM_48_2_SB__1797397042180_night.png",
+    "t": 1797397042180,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_495_MM_48_2_SB.json"
+ },
+ "I-495 / MM 48.4 / SB": {
+  "id": "va:9e8c775e50904b8893fcc3ca",
+  "lat": 38.889948,
+  "lon": -77.21838,
+  "files": [
+   {
+    "f": "I_495_MM_48_4_SB__1797397058318_night.png",
+    "t": 1797397058318,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_495_MM_48_4_SB.json"
+ },
+ "I-495 / MM 49 / NB": {
+  "id": "va:e6dfd3513b8a4cf59582ee6f",
+  "lat": 38.881351,
+  "lon": -77.221797,
+  "files": [
+   {
+    "f": "I_495_MM_49_NB__1797397059794_night.png",
+    "t": 1797397059794,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_495_MM_49_NB.json"
+ },
+ "I-495 / MM 49.1 / SB": {
+  "id": "va:2161",
+  "lat": 38.8817,
+  "lon": -77.2219,
+  "files": [
+   {
+    "f": "I_495_MM_49_1_SB__1797397102173_night.png",
+    "t": 1797397102173,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_495_MM_49_1_SB.json"
+ },
+ "I-495 / MM 50.1 / SB": {
+  "id": "va:867",
+  "lat": 38.866389,
+  "lon": -77.220833,
+  "files": [
+   {
+    "f": "I_495_MM_50_1_SB__1797397112972_night.png",
+    "t": 1797397112972,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_495_MM_50_1_SB.json"
+ },
+ "I-495 / MM 56.5 / SB": {
+  "id": "va:1003",
+  "lat": 38.7908,
+  "lon": -77.173376,
+  "files": [
+   {
+    "f": "I_495_MM_56_5_SB__1797397124234_night.png",
+    "t": 1797397124234,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_495_MM_56_5_SB.json"
+ },
+ "I-66  / MM 69.4 / WB": {
+  "id": "va:716",
+  "lat": 38.885548,
+  "lon": -77.154531,
+  "files": [
+   {
+    "f": "I_66_MM_69_4_WB__1797397182212_night.png",
+    "t": 1797397182212,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_69_4_WB.json"
+ },
+ "I-66  MM 74.3 / WB": {
+  "id": "va:4187",
+  "lat": 38.8987,
+  "lon": -77.0762,
+  "files": [
+   {
+    "f": "I_66_MM_74_3_WB__1797397212518_night.png",
+    "t": 1797397212518,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_74_3_WB.json"
+ },
+ "I-66 / MM 62.3 / WB": {
+  "id": "va:4542",
+  "lat": 38.879935,
+  "lon": -77.26648,
+  "files": [
+   {
+    "f": "I_66_MM_62_3_WB__1797397221163_night.png",
+    "t": 1797397221163,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_62_3_WB.json"
+ },
+ "I-66 / MM 64.8 / EB": {
+  "id": "va:4362",
+  "lat": 38.884545,
+  "lon": -77.222658,
+  "files": [
+   {
+    "f": "I_66_MM_64_8_EB__1797397234818_night.png",
+    "t": 1797397234818,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_64_8_EB.json"
+ },
+ "I-66 / MM 65.3 / WB": {
+  "id": "va:3531",
+  "lat": 38.889,
+  "lon": -77.21479,
+  "files": [
+   {
+    "f": "I_66_MM_65_3_WB__1797397247519_night.png",
+    "t": 1797397247519,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_65_3_WB.json"
+ },
+ "I-66 / MM 66.1 / WB": {
+  "id": "va:1738",
+  "lat": 38.89313,
+  "lon": -77.20746,
+  "files": [
+   {
+    "f": "I_66_MM_66_1_WB__1797397278297_night.png",
+    "t": 1797397278297,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_66_1_WB.json"
+ },
+ "I-66 / MM 66.8 / WB": {
+  "id": "va:1853",
+  "lat": 38.9004,
+  "lon": -77.195763,
+  "files": [
+   {
+    "f": "I_66_MM_66_8_WB__1797397291224_night.png",
+    "t": 1797397291224,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_66_8_WB.json"
+ },
+ "I-66 / MM 67.2 / EB": {
+  "id": "va:573",
+  "lat": 38.9001,
+  "lon": -77.1855,
+  "files": [
+   {
+    "f": "I_66_MM_67_2_EB__1797397314133_night.png",
+    "t": 1797397314133,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_67_2_EB.json"
+ },
+ "I-66 / MM 67.3 / WB": {
+  "id": "va:d379325f786e4dfebfb40751",
+  "lat": 38.900076,
+  "lon": -77.183482,
+  "files": [
+   {
+    "f": "I_66_MM_67_3_WB__1797397323975_night.png",
+    "t": 1797397323975,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_67_3_WB.json"
+ },
+ "I-66 / MM 67.8 / EB": {
+  "id": "va:4544",
+  "lat": 38.89756,
+  "lon": -77.17781,
+  "files": [
+   {
+    "f": "I_66_MM_67_8_EB__1797397346264_night.png",
+    "t": 1797397346264,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_67_8_EB.json"
+ },
+ "I-66 / MM 68.3 / EB": {
+  "id": "va:2165",
+  "lat": 38.8949,
+  "lon": -77.1701,
+  "files": [
+   {
+    "f": "I_66_MM_68_3_EB__1797397356762_night.png",
+    "t": 1797397356762,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_68_3_EB.json"
+ },
+ "I-66 / MM 68.7 / WB": {
+  "id": "va:1000",
+  "lat": 38.890278,
+  "lon": -77.164444,
+  "files": [
+   {
+    "f": "I_66_MM_68_7_WB__1797397358373_night.png",
+    "t": 1797397358373,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_68_7_WB.json"
+ },
+ "I-66 / MM 69.1 / EB": {
+  "id": "va:4815",
+  "lat": 38.88713,
+  "lon": -77.16076,
+  "files": [
+   {
+    "f": "I_66_MM_69_1_EB__1797397367781_night.png",
+    "t": 1797397367781,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_69_1_EB.json"
+ },
+ "I-66 / MM 69.8 / EB": {
+  "id": "va:74456942f5ae46fdb272942b",
+  "lat": 38.882103,
+  "lon": -77.145906,
+  "files": [
+   {
+    "f": "I_66_MM_69_8_EB__1797397380453_night.png",
+    "t": 1797397380453,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_69_8_EB.json"
+ },
+ "I-66 / MM 70.3 / EB": {
+  "id": "va:4546",
+  "lat": 38.879891,
+  "lon": -77.138829,
+  "files": [
+   {
+    "f": "I_66_MM_70_3_EB__1797397394009_night.png",
+    "t": 1797397394009,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_70_3_EB.json"
+ },
+ "I-66 / MM 70.3 / WB": {
+  "id": "va:1014",
+  "lat": 38.880243,
+  "lon": -77.138507,
+  "files": [
+   {
+    "f": "I_66_MM_70_3_WB__1797397403970_night.png",
+    "t": 1797397403970,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_70_3_WB.json"
+ },
+ "I-66 / MM 70.6 / WB": {
+  "id": "va:730",
+  "lat": 38.879717,
+  "lon": -77.13355,
+  "files": [
+   {
+    "f": "I_66_MM_70_6_WB__1797397418165_night.png",
+    "t": 1797397418165,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_70_6_WB.json"
+ },
+ "I-66 / MM 71 / EB": {
+  "id": "va:4804",
+  "lat": 38.879914,
+  "lon": -77.125402,
+  "files": [
+   {
+    "f": "I_66_MM_71_EB__1797397433103_night.png",
+    "t": 1797397433103,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_71_EB.json"
+ },
+ "I-66 / MM 71.3 / EB": {
+  "id": "va:2136",
+  "lat": 38.881,
+  "lon": -77.12195,
+  "files": [
+   {
+    "f": "I_66_MM_71_3_EB__1797397440020_night.png",
+    "t": 1797397440020,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_71_3_EB.json"
+ },
+ "I-66 / MM 71.7 / WB": {
+  "id": "va:1995",
+  "lat": 38.887064,
+  "lon": -77.117452,
+  "files": [
+   {
+    "f": "I_66_MM_71_7_WB__1797397451424_night.png",
+    "t": 1797397451424,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_71_7_WB.json"
+ },
+ "I-66 / MM 72.2 / EB": {
+  "id": "va:326de25949b0406f9ac035f8",
+  "lat": 38.89059,
+  "lon": -77.10349,
+  "files": [
+   {
+    "f": "I_66_MM_72_2_EB__1797397460984_night.png",
+    "t": 1797397460984,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_72_2_EB.json"
+ },
+ "I-66 / MM 72.9 / WB": {
+  "id": "va:1852",
+  "lat": 38.895556,
+  "lon": -77.099444,
+  "files": [
+   {
+    "f": "I_66_MM_72_9_WB__1797397470944_night.png",
+    "t": 1797397470944,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_72_9_WB.json"
+ },
+ "I-66 / MM 73.7 / WB": {
+  "id": "va:715",
+  "lat": 38.898244,
+  "lon": -77.086354,
+  "files": [
+   {
+    "f": "I_66_MM_73_7_WB__1797397480696_night.png",
+    "t": 1797397480696,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_73_7_WB.json"
+ },
+ "I-66 / MM 73.9 / WB": {
+  "id": "va:4681",
+  "lat": 38.896843,
+  "lon": -77.082525,
+  "files": [
+   {
+    "f": "I_66_MM_73_9_WB__1797397489433_night.png",
+    "t": 1797397489433,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_73_9_WB.json"
+ },
+ "I-66 / MM 74.8 / WB": {
+  "id": "va:581",
+  "lat": 38.8982,
+  "lon": -77.0692,
+  "files": [
+   {
+    "f": "I_66_MM_74_8_WB__1797397525848_night.png",
+    "t": 1797397525848,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_74_8_WB.json"
+ },
+ "I-66 / MM 74.9 /WB": {
+  "id": "va:1994",
+  "lat": 38.8977,
+  "lon": -77.068093,
+  "files": [
+   {
+    "f": "I_66_MM_74_9_WB__1797397528946_night.png",
+    "t": 1797397528946,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_74_9_WB.json"
+ },
+ "I-66 / MM 75 / EB": {
+  "id": "va:4809",
+  "lat": 38.8917,
+  "lon": -77.06643,
+  "files": [
+   {
+    "f": "I_66_MM_75_EB__1797397633179_night.png",
+    "t": 1797397633179,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_MM_75_EB.json"
+ },
+ "I-66 ramp at Sycamore St": {
+  "id": "va:3485",
+  "lat": 38.886433,
+  "lon": -77.1563,
+  "files": [
+   {
+    "f": "I_66_ramp_at_Sycamore_St__1797397651783_night.png",
+    "t": 1797397651783,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_66_ramp_at_Sycamore_St.json"
+ },
+ "I-95 / MM 169 / NB": {
+  "id": "va:1713",
+  "lat": 38.778,
+  "lon": -77.180668,
+  "files": [
+   {
+    "f": "I_95_MM_169_NB__1797397686993_night.png",
+    "t": 1797397686993,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_95_MM_169_NB.json"
+ },
+ "I-95 / MM 169.8 / NB": {
+  "id": "va:4485",
+  "lat": 38.779138,
+  "lon": -77.178908,
+  "files": [
+   {
+    "f": "I_95_MM_169_8_NB__1797397747479_night.png",
+    "t": 1797397747479,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_95_MM_169_8_NB.json"
+ },
+ "I-95 / MM 173 / SB": {
+  "id": "va:5aa87afeb8d0463b919bdb03",
+  "lat": 38.795882,
+  "lon": -77.140025,
+  "files": [
+   {
+    "f": "I_95_MM_173_SB__1797397758469_night.png",
+    "t": 1797397758469,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_95_MM_173_SB.json"
+ },
+ "I-95 / MM 174.1 / SB": {
+  "id": "va:3524",
+  "lat": 38.80171,
+  "lon": -77.1133,
+  "files": [
+   {
+    "f": "I_95_MM_174_1_SB__1797397768184_night.png",
+    "t": 1797397768184,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_95_MM_174_1_SB.json"
+ },
+ "I-95 / MM 174.5 / SB": {
+  "id": "va:725",
+  "lat": 38.803196,
+  "lon": -77.106031,
+  "files": [
+   {
+    "f": "I_95_MM_174_5_SB__1797397778906_night.png",
+    "t": 1797397778906,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_95_MM_174_5_SB.json"
+ },
+ "I-95 / MM 174.8 / SB": {
+  "id": "va:1023",
+  "lat": 38.80325,
+  "lon": -77.0991,
+  "files": [
+   {
+    "f": "I_95_MM_174_8_SB__1797397793988_night.png",
+    "t": 1797397793988,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_95_MM_174_8_SB.json"
+ },
+ "I-95 / MM 176 / SB": {
+  "id": "va:2004",
+  "lat": 38.800799,
+  "lon": -77.077195,
+  "files": [
+   {
+    "f": "I_95_MM_176_SB__1797397799851_night.png",
+    "t": 1797397799851,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_95_MM_176_SB.json"
+ },
+ "I-95 / MM 176.5 /SB": {
+  "id": "va:2008",
+  "lat": 38.7979,
+  "lon": -77.0665,
+  "files": [
+   {
+    "f": "I_95_MM_176_5_SB__1797397827612_night.png",
+    "t": 1797397827612,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_95_MM_176_5_SB.json"
+ },
+ "I-95 / MM 177.1 / NB": {
+  "id": "va:1013",
+  "lat": 38.794104,
+  "lon": -77.057936,
+  "files": [
+   {
+    "f": "I_95_MM_177_1_NB__1797397859551_night.png",
+    "t": 1797397859551,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_95_MM_177_1_NB.json"
+ },
+ "I-95 / MM 177.3 / SB": {
+  "id": "va:1010",
+  "lat": 38.794862,
+  "lon": -77.055123,
+  "files": [
+   {
+    "f": "I_95_MM_177_3_SB__1797397875612_night.png",
+    "t": 1797397875612,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/I_95_MM_177_3_SB.json"
+ },
+ "Jones Branch Dr. at Scotts Crossing": {
+  "id": "va:4198",
+  "lat": 38.929105,
+  "lon": -77.21625,
+  "files": [
+   {
+    "f": "Jones_Branch_Dr_at_Scotts_Crossing__1797397877810_night.png",
+    "t": 1797397877810,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/Jones_Branch_Dr_at_Scotts_Crossing.json"
+ },
+ "Key Bridge at Gw Pkwy": {
+  "id": "va:3381",
+  "lat": 38.899981,
+  "lon": -77.07127,
+  "files": [
+   {
+    "f": "Key_Bridge_at_Gw_Pkwy__1797397890765_night.png",
+    "t": 1797397890765,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/Key_Bridge_at_Gw_Pkwy.json"
+ },
+ "LEE HWY AT HIGHLAND ST.": {
+  "id": "va:3441",
+  "lat": 38.894882,
+  "lon": -77.09421,
+  "files": [
+   {
+    "f": "LEE_HWY_AT_HIGHLAND_ST___1797397903851_night.png",
+    "t": 1797397903851,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/LEE_HWY_AT_HIGHLAND_ST_.json"
+ },
+ "LEE HWY AT N KIRKWOOD ST": {
+  "id": "va:3489",
+  "lat": 38.895806,
+  "lon": -77.096375,
+  "files": [
+   {
+    "f": "LEE_HWY_AT_N_KIRKWOOD_ST__1797397911940_night.png",
+    "t": 1797397911940,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/LEE_HWY_AT_N_KIRKWOOD_ST.json"
+ },
+ "LEE HWY AT N. GLEBE RD.": {
+  "id": "va:3431",
+  "lat": 38.897559,
+  "lon": -77.12359,
+  "files": [
+   {
+    "f": "LEE_HWY_AT_N_GLEBE_RD___1797397923188_night.png",
+    "t": 1797397923188,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/LEE_HWY_AT_N_GLEBE_RD_.json"
+ },
+ "LEE HWY AT N. HARRISON ST.": {
+  "id": "va:3386",
+  "lat": 38.896303,
+  "lon": -77.13772,
+  "files": [
+   {
+    "f": "LEE_HWY_AT_N_HARRISON_ST___1797397984000_night.png",
+    "t": 1797397984000,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/LEE_HWY_AT_N_HARRISON_ST_.json"
+ },
+ "LEE HWY EB AT FT MYER DR": {
+  "id": "va:3445",
+  "lat": 38.8982,
+  "lon": -77.0724,
+  "files": [
+   {
+    "f": "LEE_HWY_EB_AT_FT_MYER_DR__1797397985816_night.png",
+    "t": 1797397985816,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/LEE_HWY_EB_AT_FT_MYER_DR.json"
+ },
+ "LORCOM LANE AT FILLMORE ST": {
+  "id": "va:3179",
+  "lat": 38.899704,
+  "lon": -77.098451,
+  "files": [
+   {
+    "f": "LORCOM_LANE_AT_FILLMORE_ST__1797398009748_night.png",
+    "t": 1797398009748,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/LORCOM_LANE_AT_FILLMORE_ST.json"
+ },
+ "Lee Hwy /EB/ at North Fort Myer Dr": {
+  "id": "va:2988",
+  "lat": 38.899025,
+  "lon": -77.072166,
+  "files": [
+   {
+    "f": "Lee_Hwy_EB_at_North_Fort_Myer_Dr__1797398019165_night.png",
+    "t": 1797398019165,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/Lee_Hwy_EB_at_North_Fort_Myer_Dr.json"
+ },
+ "Lee Hwy at Fairfax Dr": {
+  "id": "va:3436",
+  "lat": 38.887478,
+  "lon": -77.1621,
+  "files": [
+   {
+    "f": "Lee_Hwy_at_Fairfax_Dr__1797398044105_night.png",
+    "t": 1797398044105,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/Lee_Hwy_at_Fairfax_Dr.json"
+ },
+ "Lee Hwy at Sycamore St": {
+  "id": "va:3074",
+  "lat": 38.89042,
+  "lon": -77.156414,
+  "files": [
+   {
+    "f": "Lee_Hwy_at_Sycamore_St__1797398057855_night.png",
+    "t": 1797398057855,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/Lee_Hwy_at_Sycamore_St.json"
+ },
+ "Lee Hwy at Veitch": {
+  "id": "va:3440",
+  "lat": 38.895935,
+  "lon": -77.08651,
+  "files": [
+   {
+    "f": "Lee_Hwy_at_Veitch__1797398070339_night.png",
+    "t": 1797398070339,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/Lee_Hwy_at_Veitch.json"
+ },
+ "N Glebe Rd at 18th St North": {
+  "id": "va:3444",
+  "lat": 38.892433,
+  "lon": -77.11942,
+  "files": [
+   {
+    "f": "N_Glebe_Rd_at_18th_St_North__1797398106665_night.png",
+    "t": 1797398106665,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/N_Glebe_Rd_at_18th_St_North.json"
+ },
+ "N Glebe Rd at North Carlin Springs Rd": {
+  "id": "va:3487",
+  "lat": 38.878229,
+  "lon": -77.11128,
+  "files": [
+   {
+    "f": "N_Glebe_Rd_at_North_Carlin_Springs_Rd__1797398142480_night.png",
+    "t": 1797398142480,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/N_Glebe_Rd_at_North_Carlin_Springs_Rd.json"
+ },
+ "N Glebe Rd at North Pershing Dr": {
+  "id": "va:3393",
+  "lat": 38.873869,
+  "lon": -77.1052,
+  "files": [
+   {
+    "f": "N_Glebe_Rd_at_North_Pershing_Dr__1797398151414_night.png",
+    "t": 1797398151414,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/N_Glebe_Rd_at_North_Pershing_Dr.json"
+ },
+ "N. GLEBE RD. AT N. FAIRFAX DR.": {
+  "id": "va:3392",
+  "lat": 38.882078,
+  "lon": -77.11582,
+  "files": [
+   {
+    "f": "N_GLEBE_RD_AT_N_FAIRFAX_DR___1797398177570_night.png",
+    "t": 1797398177570,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/N_GLEBE_RD_AT_N_FAIRFAX_DR_.json"
+ },
+ "N. GLEBE ROAD AT WASHINGTON BLVD": {
+  "id": "va:3391",
+  "lat": 38.885394,
+  "lon": -77.11716,
+  "files": [
+   {
+    "f": "N_GLEBE_ROAD_AT_WASHINGTON_BLVD__1797398213028_night.png",
+    "t": 1797398213028,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/N_GLEBE_ROAD_AT_WASHINGTON_BLVD.json"
+ },
+ "OLD DOMINION DR AT 26TH ST": {
+  "id": "va:3385",
+  "lat": 38.903088,
+  "lon": -77.127131,
+  "files": [
+   {
+    "f": "OLD_DOMINION_DR_AT_26TH_ST__1797398233907_night.png",
+    "t": 1797398233907,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/OLD_DOMINION_DR_AT_26TH_ST.json"
+ },
+ "OLD DOMINION DR AT WAKEFIELD ST.": {
+  "id": "va:3439",
+  "lat": 38.898877,
+  "lon": -77.11942,
+  "files": [
+   {
+    "f": "OLD_DOMINION_DR_AT_WAKEFIELD_ST___1797398260660_night.png",
+    "t": 1797398260660,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/OLD_DOMINION_DR_AT_WAKEFIELD_ST_.json"
+ },
+ "RT 1 AT 33RD ST.": {
+  "id": "va:3389",
+  "lat": 38.845352,
+  "lon": -77.05296,
+  "files": [
+   {
+    "f": "RT_1_AT_33RD_ST___1797398279080_night.png",
+    "t": 1797398279080,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/RT_1_AT_33RD_ST_.json"
+ },
+ "RT 1 AT GLEBE RD.": {
+  "id": "va:3435",
+  "lat": 38.842612,
+  "lon": -77.05264,
+  "files": [
+   {
+    "f": "RT_1_AT_GLEBE_RD___1797398300522_night.png",
+    "t": 1797398300522,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/RT_1_AT_GLEBE_RD_.json"
+ },
+ "RT 50 AT CARLIN SPRINGS": {
+  "id": "va:3383",
+  "lat": 38.866192,
+  "lon": -77.12841,
+  "files": [
+   {
+    "f": "RT_50_AT_CARLIN_SPRINGS__1797398344573_night.png",
+    "t": 1797398344573,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/RT_50_AT_CARLIN_SPRINGS.json"
+ },
+ "RT-613 / MM 5.5 / NB": {
+  "id": "va:4118",
+  "lat": 38.793749,
+  "lon": -77.136747,
+  "files": [
+   {
+    "f": "RT_613_MM_5_5_NB__1797398370108_night.png",
+    "t": 1797398370108,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/RT_613_MM_5_5_NB.json"
+ },
+ "RT-613 / MM 6.1 / NB": {
+  "id": "va:4175",
+  "lat": 38.773391,
+  "lon": -77.133105,
+  "files": [
+   {
+    "f": "RT_613_MM_6_1_NB__1797398410410_night.png",
+    "t": 1797398410410,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/RT_613_MM_6_1_NB.json"
+ },
+ "RT-644 / EB / Fleet Dr.": {
+  "id": "va:4259",
+  "lat": 38.780269,
+  "lon": -77.15587,
+  "files": [
+   {
+    "f": "RT_644_EB_Fleet_Dr___1797398424316_night.png",
+    "t": 1797398424316,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/RT_644_EB_Fleet_Dr_.json"
+ },
+ "RT-644 / SB / Beulah St.": {
+  "id": "va:4184",
+  "lat": 38.782169,
+  "lon": -77.145999,
+  "files": [
+   {
+    "f": "RT_644_SB_Beulah_St___1797398435004_night.png",
+    "t": 1797398435004,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/RT_644_SB_Beulah_St_.json"
+ },
+ "RT-650 / MM 3.3 / NB": {
+  "id": "va:4490",
+  "lat": 38.86662,
+  "lon": -77.22737,
+  "files": [
+   {
+    "f": "RT_650_MM_3_3_NB__1797398443887_night.png",
+    "t": 1797398443887,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/RT_650_MM_3_3_NB.json"
+ },
+ "Richmond Hwy at 23rd St": {
+  "id": "va:3380",
+  "lat": 38.853524,
+  "lon": -77.052464,
+  "files": [
+   {
+    "f": "Richmond_Hwy_at_23rd_St__1797398458865_night.png",
+    "t": 1797398458865,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/Richmond_Hwy_at_23rd_St.json"
+ },
+ "Richmond Hwy at Potomac Ave": {
+  "id": "va:3492",
+  "lat": 38.848377,
+  "lon": -77.052968,
+  "files": [
+   {
+    "f": "Richmond_Hwy_at_Potomac_Ave__1797398461199_night.png",
+    "t": 1797398461199,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/Richmond_Hwy_at_Potomac_Ave.json"
+ },
+ "S Glebe Rd at Potomac Rd": {
+  "id": "va:3491",
+  "lat": 38.842806,
+  "lon": -77.05009,
+  "files": [
+   {
+    "f": "S_Glebe_Rd_at_Potomac_Rd__1797398462371_night.png",
+    "t": 1797398462371,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/S_Glebe_Rd_at_Potomac_Rd.json"
+ },
+ "S. GLEBE RD. AT 12TH ST.": {
+  "id": "va:3433",
+  "lat": 38.859556,
+  "lon": -77.09164,
+  "files": [
+   {
+    "f": "S_GLEBE_RD_AT_12TH_ST___1797398481903_night.png",
+    "t": 1797398481903,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/S_GLEBE_RD_AT_12TH_ST_.json"
+ },
+ "S. GLEBE RD. AT EADS ST.": {
+  "id": "va:3443",
+  "lat": 38.842769,
+  "lon": -77.05474,
+  "files": [
+   {
+    "f": "S_GLEBE_RD_AT_EADS_ST___1797398494769_night.png",
+    "t": 1797398494769,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/S_GLEBE_RD_AT_EADS_ST_.json"
+ },
+ "S. GLEBE RD. AT I395 (OFF) RAMPLEE HWY AT MONROE ST": {
+  "id": "va:3079",
+  "lat": 38.896024,
+  "lon": -77.104417,
+  "files": [
+   {
+    "f": "S_GLEBE_RD_AT_I395_OFF_RAMPLEE_HWY_AT_MONROE_ST__1797398496217_night.png",
+    "t": 1797398496217,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/S_GLEBE_RD_AT_I395_OFF_RAMPLEE_HWY_AT_MONROE_ST.json"
+ },
+ "S. GLEBE RD. AT SHIRLINGTON RD.": {
+  "id": "va:3387",
+  "lat": 38.851712,
+  "lon": -77.08549,
+  "files": [
+   {
+    "f": "S_GLEBE_RD_AT_SHIRLINGTON_RD___1797398507792_night.png",
+    "t": 1797398507792,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/S_GLEBE_RD_AT_SHIRLINGTON_RD_.json"
+ },
+ "S. GLEBE RD. AT WALTER REED DR": {
+  "id": "va:3075",
+  "lat": 38.855145,
+  "lon": -77.08851,
+  "files": [
+   {
+    "f": "S_GLEBE_RD_AT_WALTER_REED_DR__1797398515197_night.png",
+    "t": 1797398515197,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/S_GLEBE_RD_AT_WALTER_REED_DR.json"
+ },
+ "SHIRLINGTON RD. AT ARLINGTON MILL": {
+  "id": "va:3388",
+  "lat": 38.84296,
+  "lon": -77.0857,
+  "files": [
+   {
+    "f": "SHIRLINGTON_RD_AT_ARLINGTON_MILL__1797398530868_night.png",
+    "t": 1797398530868,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/SHIRLINGTON_RD_AT_ARLINGTON_MILL.json"
+ },
+ "SHIRLINGTON RD. AT CAMPBELL ST.": {
+  "id": "va:3488",
+  "lat": 38.840733,
+  "lon": -77.08597,
+  "files": [
+   {
+    "f": "SHIRLINGTON_RD_AT_CAMPBELL_ST___1797398542870_night.png",
+    "t": 1797398542870,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/SHIRLINGTON_RD_AT_CAMPBELL_ST_.json"
+ },
+ "Spring Hill Rd. / NB / Jones Branch": {
+  "id": "va:868",
+  "lat": 38.93186,
+  "lon": -77.232854,
+  "files": [
+   {
+    "f": "Spring_Hill_Rd_NB_Jones_Branch__1797398559125_night.png",
+    "t": 1797398559125,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/Spring_Hill_Rd_NB_Jones_Branch.json"
+ },
+ "US-1 / NB / at Frye Rd.": {
+  "id": "va:1997",
+  "lat": 38.727237,
+  "lon": -77.112107,
+  "files": [
+   {
+    "f": "US_1_NB_at_Frye_Rd___1797398600054_night.png",
+    "t": 1797398600054,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/US_1_NB_at_Frye_Rd_.json"
+ },
+ "US-1 / NB / at Lockheed Blvd.": {
+  "id": "va:4687",
+  "lat": 38.758988,
+  "lon": -77.083863,
+  "files": [
+   {
+    "f": "US_1_NB_at_Lockheed_Blvd___1797398607307_night.png",
+    "t": 1797398607307,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/US_1_NB_at_Lockheed_Blvd_.json"
+ },
+ "US-1 / NB / at Mt. Vernon Hwy": {
+  "id": "va:4760",
+  "lat": 38.739157,
+  "lon": -77.089075,
+  "files": [
+   {
+    "f": "US_1_NB_at_Mt_Vernon_Hwy__1797398621210_night.png",
+    "t": 1797398621210,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/US_1_NB_at_Mt_Vernon_Hwy.json"
+ },
+ "US-1 / NB / at Sherwood Hall": {
+  "id": "va:4776",
+  "lat": 38.742322,
+  "lon": -77.085305,
+  "files": [
+   {
+    "f": "US_1_NB_at_Sherwood_Hall__1797398632944_night.png",
+    "t": 1797398632944,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/US_1_NB_at_Sherwood_Hall.json"
+ },
+ "US-1 / SB / at Beacon Hill Rd.": {
+  "id": "va:736",
+  "lat": 38.77232,
+  "lon": -77.081543,
+  "files": [
+   {
+    "f": "US_1_SB_at_Beacon_Hill_Rd___1797398644099_night.png",
+    "t": 1797398644099,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/US_1_SB_at_Beacon_Hill_Rd_.json"
+ },
+ "US-1 / SB / at Franklin St.": {
+  "id": "va:a1860b85608e4fc6b03a59b4",
+  "lat": 38.7986,
+  "lon": -77.052,
+  "files": [
+   {
+    "f": "US_1_SB_at_Franklin_St___1797398664294_night.png",
+    "t": 1797398664294,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/US_1_SB_at_Franklin_St_.json"
+ },
+ "US-1 / SB / at Sacramento Dr.": {
+  "id": "va:4172",
+  "lat": 38.720431,
+  "lon": -77.126018,
+  "files": [
+   {
+    "f": "US_1_SB_at_Sacramento_Dr___1797398678191_night.png",
+    "t": 1797398678191,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/US_1_SB_at_Sacramento_Dr_.json"
+ },
+ "US-29 / MM 238 / NB": {
+  "id": "va:1731",
+  "lat": 38.87216,
+  "lon": -77.2629,
+  "files": [
+   {
+    "f": "US_29_MM_238_NB__1797398688944_night.png",
+    "t": 1797398688944,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/US_29_MM_238_NB.json"
+ },
+ "US-50 / MM 75.2 / WB": {
+  "id": "va:747",
+  "lat": 38.865586,
+  "lon": -77.240415,
+  "files": [
+   {
+    "f": "US_50_MM_75_2_WB__1797398703459_night.png",
+    "t": 1797398703459,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/US_50_MM_75_2_WB.json"
+ },
+ "US-50 / MM 77 / EB": {
+  "id": "va:2138",
+  "lat": 38.865903,
+  "lon": -77.207885,
+  "files": [
+   {
+    "f": "US_50_MM_77_EB__1797398755721_night.png",
+    "t": 1797398755721,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/US_50_MM_77_EB.json"
+ },
+ "US-50 / MM 78.9 / EB": {
+  "id": "va:4556",
+  "lat": 38.86958,
+  "lon": -77.1744,
+  "files": [
+   {
+    "f": "US_50_MM_78_9_EB__1797398776060_night.png",
+    "t": 1797398776060,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/US_50_MM_78_9_EB.json"
+ },
+ "VA-123 / MM 22.6 / SB": {
+  "id": "va:4697",
+  "lat": 38.920062,
+  "lon": -77.22603,
+  "files": [
+   {
+    "f": "VA_123_MM_22_6_SB__1797398789274_night.png",
+    "t": 1797398789274,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/VA_123_MM_22_6_SB.json"
+ },
+ "VA-123 / MM 24.3 / NB": {
+  "id": "va:3666",
+  "lat": 38.931343,
+  "lon": -77.199158,
+  "files": [
+   {
+    "f": "VA_123_MM_24_3_NB__1797398796920_night.png",
+    "t": 1797398796920,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/VA_123_MM_24_3_NB.json"
+ },
+ "VA-236 / MM 9.0 / WB": {
+  "id": "va:4254",
+  "lat": 38.82263,
+  "lon": -77.163363,
+  "files": [
+   {
+    "f": "VA_236_MM_9_0_WB__1797398831654_night.png",
+    "t": 1797398831654,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/VA_236_MM_9_0_WB.json"
+ },
+ "VA-241 / MM 1.2 / SB": {
+  "id": "va:884",
+  "lat": 38.79871,
+  "lon": -77.080231,
+  "files": [
+   {
+    "f": "VA_241_MM_1_2_SB__1797398833076_night.png",
+    "t": 1797398833076,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/VA_241_MM_1_2_SB.json"
+ },
+ "VA-241 / MM 1.5 / NB": {
+  "id": "va:1719",
+  "lat": 38.801777,
+  "lon": -77.07792,
+  "files": [
+   {
+    "f": "VA_241_MM_1_5_NB__1797398890174_night.png",
+    "t": 1797398890174,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/VA_241_MM_1_5_NB.json"
+ },
+ "VA-27 / MM 1.6 / WB": {
+  "id": "va:4658",
+  "lat": 38.8695,
+  "lon": -77.061313,
+  "files": [
+   {
+    "f": "VA_27_MM_1_6_WB__1797398897506_night.png",
+    "t": 1797398897506,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/VA_27_MM_1_6_WB.json"
+ },
+ "VA-27 / WB / at Columbia Pike": {
+  "id": "va:4660",
+  "lat": 38.8731,
+  "lon": -77.059394,
+  "files": [
+   {
+    "f": "VA_27_WB_at_Columbia_Pike__1797398917553_night.png",
+    "t": 1797398917553,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/VA_27_WB_at_Columbia_Pike.json"
+ },
+ "VA-617 / MM 9.7 / SB": {
+  "id": "va:1732",
+  "lat": 38.807,
+  "lon": -77.185,
+  "files": [
+   {
+    "f": "VA_617_MM_9_7_SB__1797398927522_night.png",
+    "t": 1797398927522,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/VA_617_MM_9_7_SB.json"
+ },
+ "VA-7 / MM 56.2 / WB": {
+  "id": "va:4291",
+  "lat": 38.958042,
+  "lon": -77.274328,
+  "files": [
+   {
+    "f": "VA_7_MM_56_2_WB__1797398937249_night.png",
+    "t": 1797398937249,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/VA_7_MM_56_2_WB.json"
+ },
+ "VA-7 / MM 56.9 / WB": {
+  "id": "va:4292",
+  "lat": 38.951362,
+  "lon": -77.264379,
+  "files": [
+   {
+    "f": "VA_7_MM_56_9_WB__1797398947101_night.png",
+    "t": 1797398947101,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/VA_7_MM_56_9_WB.json"
+ },
+ "VA-7 / MM 57.7 / EB": {
+  "id": "va:749",
+  "lat": 38.942616,
+  "lon": -77.255337,
+  "files": [
+   {
+    "f": "VA_7_MM_57_7_EB__1797398954567_night.png",
+    "t": 1797398954567,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/VA_7_MM_57_7_EB.json"
+ },
+ "VA-7 / MM 57.8 / EB": {
+  "id": "va:4293",
+  "lat": 38.940867,
+  "lon": -77.253567,
+  "files": [
+   {
+    "f": "VA_7_MM_57_8_EB__1797398968009_night.png",
+    "t": 1797398968009,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/VA_7_MM_57_8_EB.json"
+ },
+ "VA-7 / MM 58.4 / WB": {
+  "id": "va:4317",
+  "lat": 38.935573,
+  "lon": -77.247679,
+  "files": [
+   {
+    "f": "VA_7_MM_58_4_WB__1797398978459_night.png",
+    "t": 1797398978459,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/VA_7_MM_58_4_WB.json"
+ },
+ "VA-7 / MM 62.6 / EB": {
+  "id": "va:1882",
+  "lat": 38.8946,
+  "lon": -77.1907,
+  "files": [
+   {
+    "f": "VA_7_MM_62_6_EB__1797398993334_night.png",
+    "t": 1797398993334,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/VA_7_MM_62_6_EB.json"
+ },
+ "VA-7 / MM 65 / WB": {
+  "id": "va:4320",
+  "lat": 38.872438,
+  "lon": -77.156159,
+  "files": [
+   {
+    "f": "VA_7_MM_65_WB__1797399001559_night.png",
+    "t": 1797399001559,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/VA_7_MM_65_WB.json"
+ },
+ "VA-7 / MM 65.1 / WB": {
+  "id": "va:4664",
+  "lat": 38.8701,
+  "lon": -77.15447,
+  "files": [
+   {
+    "f": "VA_7_MM_65_1_WB__1797399022398_night.png",
+    "t": 1797399022398,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/VA_7_MM_65_1_WB.json"
+ },
+ "VA-7 / MM 67.4 / EB": {
+  "id": "va:21fb64437ca64acc9778590c",
+  "lat": 38.84822,
+  "lon": -77.12465,
+  "files": [
+   {
+    "f": "VA_7_MM_67_4_EB__1797399032962_night.png",
+    "t": 1797399032962,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/VA_7_MM_67_4_EB.json"
+ },
+ "WILSON BLVD AT GLEBE RD.": {
+  "id": "va:3437",
+  "lat": 38.880037,
+  "lon": -77.11389,
+  "files": [
+   {
+    "f": "WILSON_BLVD_AT_GLEBE_RD___1797399049585_night.png",
+    "t": 1797399049585,
+    "slot": "night"
+   }
+  ],
+  "osm": "osm/WILSON_BLVD_AT_GLEBE_RD_.json"
+ }
+}
