@@ -134,6 +134,7 @@ function buildNet(base, edits = []) {
     const s = makeSignal(edges, ins, j);
     if (s) signals[j] = s;
   }
+  coordinate(signals, edges, outs);
   for (const ed of edits) {
     if (ed.op !== 'signal') continue;
     if (!junctions.has(ed.node)) throw new Error(`edit: ${ed.node} is not a junction`);
@@ -162,6 +163,40 @@ function makeSignal(edges, ins, j) {
   return s;
 }
 const SIG_MIN_G = 5;
+// Coordination (green wave): real arterial signals sharing a cycle are offset so the main road's green starts when the
+// platoon released by the previous signal arrives. With every offset 0 the whole city went green at once and a car
+// stopped at most lights on a corridor (sim arterials: 2-4 stops/km, stopped ~50% of the time; real ~1-2, ~30%).
+// Walk the main road from a seed signal (straightest same-axis continuation, <= 1.5 km, at the limit) and chain the
+// offsets; one-way progression away from the seed, like a real time-space plan for the peak direction.
+function coordinate(signals, edges, outs) {
+  const head = (e) => edgeDir(e, true) + Math.PI, turn = (a, b) => Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)));
+  const done = new Set(), ids = Object.keys(signals).sort();
+  for (const seed of ids) {
+    if (done.has(seed)) continue;
+    done.add(seed);
+    const q = [seed];
+    while (q.length) {
+      const j = q.shift(), sj = signals[j];
+      for (const o of outs[j]) {
+        const tt = (e) => e.len / (e.vmax || 13.9);
+        let cur = edges[o], t = tt(cur), d = cur.len;
+        // only main-road departures: the edge's axis is the phase-0 axis of this signal
+        const inMain = Object.keys(sj.phaseOf).some((ie) => sj.phaseOf[ie] === 0 && turn(head(edges[ie]), edgeDir(cur, false)) < 0.5);
+        if (!inMain) continue;
+        while (!signals[cur.to] && d < 1500) {
+          let nx = null, best = 0.5;
+          for (const k of outs[cur.to] || []) { const a = turn(head(cur), edgeDir(edges[k], false)); if (a < best) { best = a; nx = edges[k]; } }
+          if (!nx) break;
+          cur = nx; t += tt(cur); d += cur.len;
+        }
+        const k = cur.to, sk = signals[k];
+        if (!sk || done.has(k) || sk.cycle !== sj.cycle || sk.phaseOf[cur.id] !== 0) continue;
+        sk.offset = ((sj.offset - t) % sk.cycle + sk.cycle) % sk.cycle;   // green starts t s after j's
+        done.add(k); q.push(k);
+      }
+    }
+  }
+}
 function retimeSignal(s, cycle, split, offset) {
   const green = Math.max(2 * SIG_MIN_G, cycle - 2 * (SIG_Y + SIG_AR));
   const g0 = Math.min(green - SIG_MIN_G, Math.max(SIG_MIN_G, green * split));
@@ -516,6 +551,63 @@ function sortEdges(S) {
   for (const id in S.on) S.on[id].forEach((c, i) => (c.idx = i));
 }
 
+// ---------- crashes (opt-in: p.crashes; the live map turns them on) ----------
+// Real crashes at real rates, not engine overlaps (those are bugs, counted in S.collisions).
+// Rate: ~14.2M US crashes in 2019 incl. unreported (NHTSA, Blincoe et al. 2023) over ~5.2T vehicle-km = ~2.7 per
+// million veh-km. Split by road type with FHWA's ratios (interstates ~half the average): freeway 1.3, other 3.0.
+// shortcut: uniform per km within a road type; real crashes cluster at merges, weaves and stop-and-go fronts.
+const CRASH_FWY = 1.3e-6, CRASH_OTHER = 3.0e-6;   // crashes per vehicle-metre is these / 1000
+const crashRate = (e) => (e.cls === 'motorway' || e.cls === 'trunk' ? CRASH_FWY : CRASH_OTHER) / 1000;
+// Severity (estimate from NHTSA's mix: ~half of crashes go unreported and are mostly minor):
+//   shoulder 75% - cars pull off; passing drivers rubberneck (slow to 60% past the spot) for 10-20 min
+//   lane     22% - wrecks stay where they hit, blocking their lane(s), 20-45 min, plus rubbernecking
+//   closure   3% - every lane blocked, 60-120 min
+function stageCrash(S, c) {
+  const net = S.net, eid = edgeOf(c), e = net.edges[eid], nl = e.nl || 1, r = S.crashRng;
+  const box = (n) => (net.junctions.has(n) ? boxOf(S, n) / 2 + 2 : 0);
+  if (c.ext || c.blk || c.s - c.len < box(e.from) || e.len - c.s < box(e.to)) return false;   // not inside a junction box
+  const u = r(), kind = S.p.crashKind || (u < 0.75 ? 'shoulder' : u < 0.97 ? 'lane' : 'closure');
+  const mins = (a, b) => 60 * (a + (b - a) * r());
+  const until = S.t + (kind === 'shoulder' ? mins(10, 20) : kind === 'lane' ? mins(20, 45) : mins(60, 120));
+  // rear-end (the most common crash): close behind its leader, both are in it
+  const LD = netLeaderOf(S, c);
+  const cars = [c];
+  if (LD && !LD.L.ext && edgeOf(LD.L) === eid && LD.gap < 2 + 1.5 * c.v) cars.push(LD.L);
+  const front = Math.max(...cars.map((x) => x.s)), back = Math.min(...cars.map((x) => x.s - x.len));
+  if (kind === 'closure') {   // other lanes: a car alongside is caught up in it, else the lane is coned off
+    for (let l = 0; l < nl; l++) {
+      if (cars.some((x) => x.lane === l)) continue;
+      const hit = (S.on[laneKey(eid, l)] || []).find((x) => !x.ext && x.s > back - 3 && x.s - x.len < front + 3);
+      if (hit) cars.push(hit);
+      else { const b = addCar(S, [eid], 0, front, 0, false); b.lane = l; b.len = Math.max(6, front - back); cars.push(b); }
+    }
+  }
+  const inc = { t: S.t, kind, edge: eid, s: front, cars: cars.map((x) => x.id), until,
+    zone: { edge: eid, s0: back - 150, s1: front + 30, f: 0.6, until } };
+  if (kind === 'shoulder') { const off = new Set(cars); S.cars = S.cars.filter((x) => !off.has(x)); }
+  else for (const x of cars) { x.blk = x.ext = x.crash = true; x.v = 0; x.acc = 0; x.claim = null; x.clearAt = until; x.hv.fill(0); x.loop = false; }
+  (S.incidents ||= []).push(inc);
+  (S.zones ||= []).push(inc.zone);
+  sortEdges(S);
+  return true;
+}
+// each moving car may crash this step with probability rate x distance driven; wrecks are towed and zones lifted on time
+function stepCrashes(S) {
+  const r = (S.crashRng ||= nRng(((S.p.crashSeed ?? S.p.seed) * 2654435761 + 97) >>> 0)), dt = S.p.dt;
+  for (const c of S.cars) {
+    if (c.ext || c.v < 1) continue;
+    if (r() < (S.p.crashMult || 1) * crashRate(S.net.edges[edgeOf(c)]) * c.v * dt && stageCrash(S, c)) break;   // one per step is plenty
+  }
+  if (S.cars.some((c) => c.crash && c.clearAt <= S.t)) { S.cars = S.cars.filter((c) => !(c.crash && c.clearAt <= S.t)); sortEdges(S); }
+  if (S.zones && S.zones.length) S.zones = S.zones.filter((z) => z.until > S.t);
+}
+// rubbernecking: desired-speed factor for a car passing an incident (1 = none)
+function zoneF(S, c) {
+  let f = 1;
+  for (const z of S.zones) if (z.edge === edgeOf(c) && c.s > z.s0 && c.s - c.len < z.s1) f = Math.min(f, z.f);
+  return f;
+}
+
 // car ahead along my route (through nodes) in my lane, bumper-to-bumper gap now
 function netLeaderOf(S, c) {
   if (c.idx > 0) { const L = S.on[laneKey(edgeOf(c), c.lane)][c.idx - 1]; return { L, gap: L.s - L.len - c.s }; }
@@ -535,16 +627,25 @@ function aheadInLane(S, c, l, dist) {
   }
   return null;
 }
-// nearest car on a road feeding edge eid that will come out in lane l; gap = from its front bumper to `rear` (m on eid)
-function behindInLane(S, eid, l, rear) {
+// nearest car on the roads feeding edge eid that will come out in lane l; gap = from its front bumper to `rear` (m on
+// eid). Looks back up to LOOK_BACK through as many road pieces as that takes: OSM splits a freeway into pieces as short
+// as ~10 m, and a fast car two pieces back was invisible to a lane change (it cut in, the car couldn't stop).
+const LOOK_BACK = 160;
+function behindInLane(S, eid, l, rear, path = [eid]) {
   const net = S.net;
   let best = null;
   for (const i of net.ins[net.edges[eid].from]) {
+    if (path.includes(i)) continue;
+    const li = net.edges[i].len;
     for (let k = 0; k < nlOf(net, i); k++) {
-      const a = S.on[laneKey(i, k)], F = a && a[0];
-      if (!F || nextEdge(F, 1) !== eid || laneTo(net, k, i, eid) !== l) continue;
-      const gap = rear + net.edges[i].len - F.s;
-      if (!best || gap < best.gap) best = { F, gap };
+      if (laneTo(net, k, i, eid) !== l) continue;
+      const a = S.on[laneKey(i, k)] || [];
+      // the frontmost car in that lane that is headed down this same chain of pieces
+      const F = a.find((q) => path.every((id, j) => nextEdge(q, j + 1) === id));
+      let got = F ? { F, gap: rear + li - F.s } : null;
+      // nobody in that piece (or nobody coming my way): keep looking further back
+      if (!got && rear + li < LOOK_BACK) got = behindInLane(S, i, k, rear + li, [i, ...path]);
+      if (got && (!best || got.gap < best.gap)) best = got;
     }
   }
   return best;
@@ -643,7 +744,12 @@ function exitRoom(S, node, outEdge, len, lane = 0) {
   const exit = S.on[laneKey(outEdge, lane)];
   if (!exit || !exit.length) return true;
   const tail = exit[exit.length - 1];
-  return tail.s - tail.len >= boxOf(S, node) / 2 + len + 1;
+  // a car that is moving off counts where it will be in ~2 s: real drivers follow a moving leader through the
+  // junction instead of waiting for a full car length of standing room. The static rule made every car crossing
+  // any junction stop and restart behind its leader - ~4.3 s headways, ~840 veh/h/lane through an empty
+  // intersection (real saturation flow ~1800-1900). A stopped / crawling exit queue still blocks entry.
+  const ahead = tail.v > 3 ? 2 * tail.v : 0;
+  return tail.s - tail.len + ahead >= boxOf(S, node) / 2 + len + 1;
 }
 function mayEnter(S, c, J) {
   const signal = !!S.net.signals[J.node], mine = moveLevel(S, J.node, J.inEdge, J.outEdge, signal);
@@ -669,8 +775,12 @@ function mayEnter(S, c, J) {
     // and in crawling traffic it's a zipper (take turns). A 5 s rule here jammed on-ramps behind busy freeways
     const merge = k.outEdge === J.outEdge;
     if (merge && lv > mine && Math.max(o.v, c.v) < 5) lv = mine;
-    // impatience: the gap a side-street driver accepts shrinks from 5 s to 3 s over a minute of waiting
-    const gap = merge ? 2 : Math.max(3, 5 - (S.t - c.claim.t) / 30);
+    // impatience: the gap a side-street driver accepts shrinks from 5 s to 3 s over a minute of waiting.
+    // A freeway merge at speed (flow node, merger rolling): drivers slot into ~1.2 s gaps and the mainline car
+    // lifts off a little; demanding 2 s at 1700 veh/h/lane (mean headway 2.1 s) stopped express-lane mergers dead
+    // at the end of a 15 m link on LA 405 (its top two jams)
+    const fm = merge && S.net.flow?.[J.node] && c.v > 10;
+    const gap = fm ? 1.2 : merge ? 2 : Math.max(3, 5 - (S.t - c.claim.t) / 30);
     if (lv > mine) { if (k.dist < (merge ? 8 : 15) || k.dist / Math.max(o.v, 0.5) < gap) return false; continue; }
     if (lv < mine) continue;
     if (k.t < c.claim.t || (k.t === c.claim.t && o.id < c.id)) return false;
@@ -699,7 +809,7 @@ function rerouteIfGridlocked(S, c, J, miss = false) {
   for (const o of net.outs[J.node]) {
     const [a, b] = laneRange(net, J.inEdge, o);
     if (o === J.outEdge || net.edges[o].to === back || J.inLane < a || J.inLane > b || !exitRoom(S, J.node, o, c.len, laneTo(net, J.inLane, J.inEdge, o))) continue;
-    const tail = S.reroute(o, c.r);
+    const tail = S.reroute(o, c.r, c);
     if (!tail) continue;
     c.route = c.route.slice(0, k + 1).concat(tail);
     c.claim = null; S.reroutes = (S.reroutes || 0) + 1;
@@ -721,13 +831,17 @@ function stepNet(S) {
   for (const c of S.cars) {
     // c.ext = a real car tracked on a camera (twin.js): position/speed come from the video, not from a driver model
     // c.blk = a closed lane (livesensors.js): a parked object, claims nothing
-    if (c.blk) { c.acc = 0; c.v = 0; roots.push([c, 'none', null]); continue; }
+    if (c.blk) { c.acc = 0; c.v = 0; roots.push([c, c.crash ? 'crash' : 'none', c.crash ? edgeOf(c) : null]); continue; }
     if (c.ext) {   // it still announces where it's going, so simulated cars yield to it at the junction ahead
       const J = junctionAhead(S, c);
       if (J) { const was = c.claim?.node; c.claim = { node: J.node, inEdge: J.inEdge, outEdge: J.outEdge, inLane: J.inLane, outLane: J.outLane, t: S.t, go: true, inside: was === J.node && c.claim.inside, dist: J.dist }; if (was !== J.node) index(c); }
       c.acc = 0; roots.push([c, 'none', null]); continue;
     }
-    const d = nDrv(S, c);
+    const d = nDrv(S, c), v0n = d.v0;
+    const rn = S.zones && S.zones.length ? zoneF(S, c) : 1;   // rubbernecking past a crash
+    if (rn < 1) d.v0 *= rn;
+    // pulling in to park (trips.js): slow to ~4 m/s for the driveway over the last stretch
+    if (c.park != null && c.ri === c.route.length - 1) d.v0 = Math.min(d.v0, Math.max(4, 0.35 * (c.park - c.s)));
     const lag = Math.min(Math.round(d.tau / dt), NH - 1, S.k), h = (S.k - lag) % NH;
     const myMoved = c.odo - c.ho[h], ov = c.hv[h];   // driver acts on what it saw tau ago
     let acc = d.a * (1 - Math.min(Math.pow(ov / d.v0, 4), 1 + d.b / d.a)), why = 'free', lead = null, at = null;
@@ -835,9 +949,9 @@ function stepNet(S) {
     else if (why === 'turn') { root = 'none'; rat = null; }   // slowing to turn is normal driving, not delay
     else if (why === 'leader') {
       if (lead.root === 'none') { root = 'car-following'; rat = edgeOf(c); } else { root = lead.root; rat = lead.at; }
-    } else if (c.v > 0.95 * d.v0) { root = 'none'; rat = null; }
+    } else if (c.v > 0.95 * d.v0) { root = rn < 1 ? 'rubbernecking' : 'none'; rat = rn < 1 ? edgeOf(c) : null; }
     roots.push([c, root, rat]);
-    const loss = dt * Math.max(0, 1 - c.v / d.v0);
+    const loss = dt * Math.max(0, 1 - c.v / v0n);
     if (loss > 0 && root !== 'none') { const key = `${root} @ ${rat}`; S.blame[key] = (S.blame[key] || 0) + loss; S.lost += loss; }
   }
   for (const [c, root, rat] of roots) { c.root = root; c.at = rat; }   // order-independent
@@ -848,6 +962,7 @@ function stepNet(S) {
     const v1 = c.v + c.acc * dt;
     const ds = v1 < 0 ? (c.v > 0 ? -(c.v * c.v) / (2 * c.acc) : 0) : c.v * dt + 0.5 * c.acc * dt * dt;
     c.v = Math.max(0, v1); c.s += ds; c.odo += ds;
+    if (c.park != null && c.ri === c.route.length - 1 && c.s >= c.park) { gone.push(c); S.done++; S.parked = (S.parked || 0) + 1; S.tripSum += S.t - c.born; continue; }
     while (c.s >= net.edges[edgeOf(c)].len) {
       c.s -= net.edges[edgeOf(c)].len;
       if (!nextEdge(c, 1)) { gone.push(c); S.done++; S.tripSum += S.t - c.born; break; }
@@ -872,7 +987,7 @@ function stepNet(S) {
       if ((nOut > nIn || net.flow?.[net.edges[from].to] === 'merge') && nOut > 1) c.wvE = to;
     }
   }
-  if (gone.length) S.cars = S.cars.filter((c) => !gone.includes(c));
+  if (gone.length) { const g = new Set(gone); S.cars = S.cars.filter((c) => !g.has(c)); }
   sortEdges(S);
   for (const c of S.cars) if (c.wvE && c.wvE === edgeOf(c)) weaveLane(S, c);   // retried every step on that road
   laneChanges(S);
@@ -915,6 +1030,7 @@ function stepNet(S) {
     else if (L.some((a, i) => L.some((b, j) => j > i && hit(a, b)))) S.camConflicts = (S.camConflicts || 0) + 1;
   }
 
+  if (p.crashes) stepCrashes(S);
   S.k++; S.t += dt;
   const hi = S.k % NH;
   for (const c of S.cars) { c.ho[hi] = c.odo; c.hv[hi] = c.v; }
@@ -1030,6 +1146,6 @@ function topBlame(S, k = 5) {
     .map(([why, s]) => ({ why, secs: s, share: S.lost ? s / S.lost : 0 }));
 }
 
-if (typeof module !== 'undefined') module.exports = { laneEnd, pickLane, NDEF, lhtAt, buildNet, edgePoint, ringBase, fig8Base, FIG8_ROUTE,
-  FIG8_NO_BRIDGE, createNetSim, addCar, placeEven, stepNet, netStats, topBlame, nRng, sortEdges, netLeaderOf,
+if (typeof module !== 'undefined') module.exports = { netLeaderOf, laneEnd, pickLane, NDEF, lhtAt, buildNet, edgePoint, ringBase, fig8Base, FIG8_ROUTE,
+  FIG8_NO_BRIDGE, createNetSim, stageCrash, CRASH_FWY, CRASH_OTHER, addCar, placeEven, stepNet, netStats, topBlame, nRng, sortEdges, netLeaderOf,
   movesConflict, turnAngle, signalState, edgeDir, laneKey, laneRange, behindInLane, laneOffset, laneAt, LANE_WIDTH };

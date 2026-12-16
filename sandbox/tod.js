@@ -89,9 +89,15 @@ function todInside(S, id) {
   const far = Math.tanh((T.dc[id] - TOD.CORE) / TOD.CORE);   // -1 downtown .. +1 well out
   return Math.max(0.2, (1 + TOD.INSIDE * T.b * far) * (1 + 0.6 * todLean(S, id)));
 }
+// a trip's stop (trips.js): AM toward downtown (offices), PM out to the homes - todInside flipped
+function todDest(S, id) {
+  const T = S.tod;
+  if (!T || !T.b) return 1;
+  return Math.max(0.2, 1 - TOD.INSIDE * T.b * Math.tanh((T.dc[id] - TOD.CORE) / TOD.CORE));
+}
 const todTurn = (S, id) => Math.exp(TOD.TURN * todLean(S, id));
 
 if (typeof module !== 'undefined') {
   globalThis.edgePoint ||= require('./net.js').edgePoint;
-  module.exports = { CITIES, TOD, cityNear, rushAt, rushLabel, todSet, todLean, todEntry, todInside, todTurn };
+  module.exports = { CITIES, TOD, cityNear, rushAt, rushLabel, todSet, todLean, todEntry, todInside, todDest, todTurn };
 }

@@ -212,7 +212,12 @@ function mergeClusters(nodes, edges) {
   for (const e of edges) if (len(e) < CLUSTER_M) { (near[e.from] ||= new Set()).add(e.to); (near[e.to] ||= new Set()).add(e.from); }
   const isLink = (id) => nb[id] && nb[id].size === 2 && near[id] && near[id].size === 2 && [...near[id]].every(isJ);
   const joins = (id) => isJ(id) || isLink(id);
-  for (const e of edges) if (joins(e.from) && joins(e.to) && len(e) < CLUSTER_M) { const a = find(e.from), b = find(e.to); if (a !== b) { par[a] = a; par[b] = a; } }
+  // never across a short freeway-only link (e.g. an HOV/express lane access point: mainline -> 20 m link -> express):
+  // both ends are a plain diverge and a plain merge, grade-separated, no crossing. Fused, they became one boxed
+  // 2-in-2-out junction where 65 mph traffic queued for a junction claim (LA 405's top jam).
+  const FWY = { motorway: 1, motorway_link: 1 }, fw = {};
+  for (const e of edges) for (const n of [e.from, e.to]) fw[n] = (fw[n] ?? true) && !!FWY[e.cls];
+  for (const e of edges) if (joins(e.from) && joins(e.to) && len(e) < CLUSTER_M && !(fw[e.from] && fw[e.to])) { const a = find(e.from), b = find(e.to); if (a !== b) { par[a] = a; par[b] = a; } }
   const groups = {};
   for (const id in nodes) { const r = find(id); if (r !== id || par[id] !== undefined) (groups[r] ||= new Set()).add(id); }
   const to = {};
@@ -334,8 +339,10 @@ function osmRoute(net, first, rnd, maxN = 120, S = null) {
 function osmEntries(net) {
   // a car must appear with room to see and negotiate the first junction, never inside its box
   const room = (e) => !net.junctions.has(e.to) || e.len > (net.nodes[e.to].box || 8) / 2 + 25;
-  // a dead end made by a road closure is not a map edge: no cars appear there
-  return net.list.filter((e) => net.deg[e.from] <= 1 && !net.closedAt.has(e.from) && room(e)).map((e) => ({ id: e.id, w: laneFlow(e) }));
+  // only the map's border (trips.js borderNodes): a dead end inside the map - a court, a closed-off street, a road
+  // closure - is not where the rest of the world drives in from
+  const B = borderNodes(net);
+  return net.list.filter((e) => B.has(e.from) && !net.closedAt.has(e.from) && room(e)).map((e) => ({ id: e.id, w: laneFlow(e) }));
 }
 // rush-hour veh/h coming in at the map edges: what a "100% traffic" setting means for this area
 function osmDemand(net) { return osmEntries(net).reduce((a, b) => a + b.w, 0); }
@@ -347,11 +354,20 @@ function osmDemand(net) { return osmEntries(net).reduce((a, b) => a + b.w, 0); }
 // weights (entries / inside roads, base weight x that source's multiplier), eK / iK = sum(new) / sum(base). Every car
 // is tagged with where it came from (c.src 'E:edge' or 'I:edge') so the cameras can tell which sources feed a road.
 function spawnTick(S, vph, maxCars = 600, inside = 0) {
-  if (!S.entries) { S.entries = osmEntries(S.net); S.drng = nRng(S.p.seed * 7 + 3); S.reroute = (first, rnd) => osmRoute(S.net, first, rnd, 120, S); }
+  if (!S.entries) {
+    S.entries = osmEntries(S.net); S.drng = nRng(S.p.seed * 7 + 3);
+    S.edgeDemand = S.entries.reduce((a, b) => a + b.w, 0);
+    // trips run between parked places (trips.js); the caller may set S.bld / S.proj / S.city first
+    if (!S.trips) tripSetup(S, tripLots(S.net, S.bld, S.proj, S.city), laneFlow);
+    S.reroute = (first, rnd, c) => tripRest(S, first, rnd, c) || osmRoute(S.net, first, rnd, 120, S);
+  }
   if (S.live) vph *= S.live.G;
   const L = S.live && S.live.ew && S.live.ew.length === S.entries.length ? S.live : null;
   if (inside > 0) {
-    S.insideAcc = (S.insideAcc || 0) + (vph * inside * (L && L.iw ? L.iK : 1) / 3600) * S.p.dt;
+    // cars leaving homes / workplaces: what the buildings generate (trips.js), at the same share of rush hour as the
+    // edge traffic (the Traffic slider), not a fixed share of the edge traffic
+    const scale = S.edgeDemand ? (vph * (1 - inside)) / S.edgeDemand : vph / 3000;
+    S.insideAcc = (S.insideAcc || 0) + (S.trips.lots.rate * scale * (L && L.iw ? L.iK : 1) / 3600) * S.p.dt;
     while (S.insideAcc >= 1) { S.insideAcc -= 1; if (S.cars.length < maxCars) spawnInside(S); }
     vph *= 1 - inside;
   }
@@ -364,9 +380,11 @@ function spawnTick(S, vph, maxCars = 600, inside = 0) {
     if (S.tod && S.tod.b) w = w.map((x, i) => x * todEntry(S, S.entries[i].id));   // rush hour: commute-way entries busier
     let x = S.drng() * w.reduce((a, b) => a + b, 0), k = 0;
     while ((x -= w[k]) > 0 && k < w.length - 1) k++;
-    const route = osmRoute(S.net, S.entries[k].id, S.drng, 120, S);
+    const trip = tripFrom(S, S.entries[k].id, S.drng, true);
+    const route = trip ? trip.route : osmRoute(S.net, S.entries[k].id, S.drng, 120, S);
     if (!route) continue;
     const c = addCar(S, route, 0, 0, 0, false), nl = S.net.edges[route[0]].nl || 1;
+    if (trip) { c.park = trip.park; c.dest = route[route.length - 1]; }
     c.src = 'E:' + S.entries[k].id;
     if (nl > 1) c.lane = pickLane(S, c, nl, S.drng());
     const arr = (S.on[laneKey(route[0], c.lane)] ||= []);   // s = 0 sorts last: append instead of re-sorting every road
@@ -382,8 +400,9 @@ function spawnTick(S, vph, maxCars = 600, inside = 0) {
 // one trip starting partway along a road inside the map, clear of junction boxes and other cars
 function spawnInside(S) {
   const net = S.net;
-  if (!S.inner) {   // candidate roads, weighted by length x lanes x class flow (a 5-lane freeway carries far more than a 1-lane street)
-    S.inner = net.list.filter((e) => e.len > 60 && net.deg[e.from] > 1).map((e) => ({ id: e.id, w: e.len * laneFlow(e) }));
+  if (!S.trips) tripSetup(S, tripLots(net, S.bld, S.proj, S.city), laneFlow);
+  if (!S.inner) {   // streets cars pull out onto, weighted by the parked cars along them (trips.js; never a freeway / ramp)
+    S.inner = Object.entries(S.trips.lots.w).map(([id, w]) => ({ id, w }));
     S.innerW = S.inner.reduce((a, b) => a + b.w, 0); S.irng = nRng(S.p.seed * 13 + 5);
   }
   if (!S.inner.length) return null;
@@ -406,20 +425,23 @@ function spawnInside(S) {
   const lo = clear(e.from) + S.p.len + 2, hi = e.len - clear(e.to) - Math.max(30, 4 * 0.7 * (e.vmax || S.p.vmax));
   if (hi <= lo) return null;
   const s = lo + S.irng() * (hi - lo);
-  const route = osmRoute(net, e.id, S.irng, 120, S);
-  if (!route) return null;
+  // a street that only leads out of the map / into a scrap reaches no stop: then the old wander-off route
+  const trip = tripFrom(S, e.id, S.irng) || { route: osmRoute(net, e.id, S.irng, 120, S), park: null };
+  if (!trip.route) return null;
+  const route = trip.route;
   const lane = pickLane(S, { route, ri: 0, s }, e.nl || 1, S.irng()), arr = (S.on[laneKey(e.id, lane)] ||= []);
   let at = arr.findIndex((o) => o.s < s);   // arr runs front -> back
   if (at < 0) at = arr.length;
   const ahead = arr[at - 1], behind = arr[at];
-  if ((ahead && ahead.s - ahead.len - s < 20) || (behind && s - S.p.len - behind.s < Math.max(20, 2 * behind.v))) return null;
+  // pulling out of a driveway / garage at walking pace: needs a real gap in the traffic coming up behind
+  if ((ahead && ahead.s - ahead.len - s < 20) || (behind && s - S.p.len - behind.s < Math.max(20, 4 * behind.v))) return null;
   // nobody behind on this road: a fast car about to come in from the road before still needs room (a freeway car
   // rear-ended a car that appeared 20 m into the next stretch)
   const FB = !behind && behindInLane(S, e.id, lane, s - S.p.len);
-  if (FB && FB.gap < Math.max(20, 2 * FB.F.v)) return null;
-  const v = (ahead && ahead.s - s < 60 ? 0.3 : 0.7) * (e.vmax || S.p.vmax);
+  if (FB && FB.gap < Math.max(20, 4 * FB.F.v)) return null;
+  const v = S.filling ? (ahead && ahead.s - s < 60 ? 0.3 : 0.7) * (e.vmax || S.p.vmax) : 3;   // prefill: already driving
   const c = addCar(S, route, 0, s, v, false);
-  c.lane = lane; c.src = 'I:' + e.id;
+  c.lane = lane; c.src = 'I:' + e.id; c.park = trip.park; c.dest = route[route.length - 1];
   arr.splice(at, 0, c);
   for (let i = at; i < arr.length; i++) arr[i].idx = i;
   return c;
@@ -429,7 +451,9 @@ function spawnInside(S) {
 // (vph x ~2 min trips, from the Old Town runs), placed inside the map.
 function fillRoads(S, vph, maxCars = 600) {
   const n = Math.min(maxCars, Math.round((vph / 3600) * 120));
+  S.filling = true;
   for (let i = 0; i < n * 3 && S.cars.length < n; i++) spawnInside(S);
+  S.filling = false;
   sortEdges(S);
   return S.cars.length;
 }
@@ -438,6 +462,7 @@ if (typeof module !== 'undefined') {
   // node: pull net.js helpers into scope
   const N = require('./net.js');
   Object.assign(globalThis, require('./tod.js'));
+  Object.assign(globalThis, require('./trips.js'));
   Object.assign(globalThis, { createNetSim: N.createNetSim, stepNet: N.stepNet, turnAngle: N.turnAngle, nRng: N.nRng, addCar: N.addCar, sortEdges: N.sortEdges, netLeaderOf: N.netLeaderOf, laneKey: N.laneKey, behindInLane: N.behindInLane, pickLane: N.pickLane });
   module.exports = { runScenario, OSM_CLASS, osmQuery, osmToBase, osmLonLat, osmRoute, osmEntries, osmDemand, laneFlow, PER_LANE, MAX_LANES, spawnTick, spawnInside, fillRoads };
 }

@@ -281,6 +281,7 @@
 <script>DRIVE_SIDE = localStorage.getItem('t98:side') || 'auto';</script>
 <script src="osm.js"></script>
 <script src="tod.js"></script>
+<script src="trips.js"></script>
 <script src="reversible.js"></script>
 <script src="va511.js"></script>
 <script src="drive.js" defer></script>
@@ -873,7 +874,10 @@ function showAB([a, b], draft) {
 
 function reset() {
   if (window.twinReset) twinReset();
-  S = createNetSim(A.net, { seed: 1 });
+  // crashes at real-world rates; their own random stream, so each reset is a different day but the drivers stay put
+  S = createNetSim(A.net, { seed: 1, crashes: true, crashSeed: (Math.random() * 1e9) | 0 });
+  // trips run between buildings (trips.js): the floor area along each street sets how many cars pull out there
+  S.bld = A.raw && A.raw.buildings; S.proj = A.proj; S.city = cityNear(A.proj.lon0, A.proj.lat0);
   S.vph = trafficVph();
   // room for ~25 cars per km of LANE (a busy freeway lane holds 20-40/km): capped so a huge city can't freeze the page
   S.maxCars = Math.max(600, Math.min(8000, Math.round(25 * A.laneKm)));
@@ -887,6 +891,7 @@ function speedColor(v) {   // km/h
   return v < 8 ? '#d01010' : v < 20 ? '#f07010' : v < 35 ? '#f0d020' : '#20b040';
 }
 function carColor(c) {
+  if (c.crash) return '#ff1744';   // wreck blocking its lane
   if (c.ext) return '#00e5ff';   // a real car, tracked on camera right now
   if ($('colorBy').value === 'speed') return speedColor(c.v * MS2KMH);
   if (c.v * MS2KMH > 35 || c.root === 'none') return CAUSE_COLORS.none;
@@ -1109,7 +1114,9 @@ function drawStatus() {
   $('sTime').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` + (running && S.rate < simSpeed * 0.8 ? ` (${S.rate.toFixed(1)}x, max)` : '');
   $('sMean').textContent = `${(st.mean * MS2KMH).toFixed(0)} km/h avg`;
   const bad = S.collisions + S.boxConflicts;
-  $('sOk').textContent = bad ? `${S.collisions} hits / ${S.boxConflicts} conflicts` : `${S.done} trips done`;
+  const inc = (S.incidents || []).length, live = (S.zones || []).length;
+  $('sOk').textContent = (bad ? `${S.collisions} hits / ${S.boxConflicts} conflicts` : `${S.done} trips done`) +
+    (inc ? ` · ${inc} crash${inc > 1 ? 'es' : ''}${live ? ` (${live} on scene)` : ''}` : '');
   $('sOk').style.color = bad ? '#c00' : '';
 }
 
@@ -1285,7 +1292,7 @@ async function loadBox(bbox, name, quiet = false) {   // quiet: auto-load while 
     await new Promise((r) => setTimeout(r, 0));
     const roads = { elements: osm.elements.filter((e) => e.type === 'node' || (e.tags && e.tags.highway)) };
     const buildings = osm.elements.filter((e) => e.type === 'way' && e.tags && e.tags.building && e.geometry).map((w) => ({
-      h: +(w.tags.height || '').split(' ')[0] || (+w.tags['building:levels'] || 0) * 3.2 || (w.tags.building === 'house' ? 7 : 8),
+      h: +(w.tags.height || '').split(' ')[0] || (+w.tags['building:levels'] || 0) * 3.2 || (w.tags.building === 'house' ? 7 : 8), k: w.tags.building,
       r: w.geometry.map((p) => [p.lon, p.lat]) }));
     const nRoads = roads.elements.filter((e) => e.type === 'way').length;
     if (nRoads < 3) throw new Error('No drivable roads in this view.');
