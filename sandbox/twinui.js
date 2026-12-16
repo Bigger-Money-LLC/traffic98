@@ -1294,22 +1294,32 @@ async function aimSwings(G, fr, p0, swings) {
 // road first, both ways), at that road kind's height/tilt/zoom, before the blind full circle. The blind search's best
 // paint fit is the right heading only ~1 time in 3 (calbench), and the paint alone can't tell which way a road is
 // looked down; the road name narrows it to a few headings that are all plausible.
-async function aimGuided(G, fr, cam, g) {
+// base: a known position / height / tilt / zoom (a re-aim after a camera move, scaled to the frame): only the heading
+// comes from the roads; without it the start is the road prior's own pose for this kind of camera
+async function aimGuided(G, fr, cam, g, base = null) {
   const net = A && A.net, list = net && typeof camPriors === 'function' ? camPriors(cam, net, g).slice(0, 4) : [];
-  const p0 = list.length && camPriorPose(cam, net, g, fr.W, fr.H, 0, list);
+  const p0 = list.length && (base || camPriorPose(cam, net, g, fr.W, fr.H, 0, list));
   if (!p0) return null;
-  const D = Math.PI / 180, SPAN = 20, n = Math.max(1, Math.round(POOL.n / list.length)), jobs = [];
+  const D = Math.PI / 180, SPAN = 20, n = Math.max(1, Math.round(POOL.n / list.length)), jobs = [], zs = (typeof CAMPOSE !== 'undefined' && CAMPOSE.ZOOM) || 1.6;
   for (const c of list) for (let k = 0; k < n; k++) jobs.push(ptzCall({ type: 'aim', G, rgba: fr.rgba, W: fr.W, H: fr.H, top: fr.top,
-    p0: { ...p0, yaw: c.yaw + (-SPAN + ((2 * k + 1) * SPAN) / n) * D }, o: { lock: true, yawSpan: Math.ceil(SPAN / n), pitchSpan: 12, zoomSpan: 3 } }));
+    p0: { ...p0, yaw: c.yaw + (-SPAN + ((2 * k + 1) * SPAN) / n) * D }, o: { lock: true, yawSpan: Math.ceil(SPAN / n), pitchSpan: 12, zoomSpan: zs } }));
   const rs = await Promise.all(jobs), good = rs.filter((r) => r.ok && r.r);
   if (!good.length) return null;
   return { ...good.reduce((a, b) => (b.r.cost < a.r.cost ? b : a)), all: good };
 }
 // road paint + curbs from the state aerial photo around the camera (z19 tiles, ~0.23 m/px), kept for this session
 const GROUND = {};
+// When the aerial photo won't load (or shows almost no paint), the lane lines of the road map stand in for it
+// (campose.js cpLaneLines): coarser, but the camera still lines up with its road's direction and curve.
 function groundFor(cam, p) {
   const key = cam.name;
-  if (!GROUND[key]) GROUND[key] = groundLoad(p).catch((err) => { delete GROUND[key]; throw err; });
+  const lanes = () => (A && A.net && typeof cpLaneLines === 'function' ? cpLaneLines(A.net, p) : []);
+  if (!GROUND[key]) GROUND[key] = groundLoad(p).then((G) => (G.length < 300 ? G.concat(lanes()) : G)).catch((err) => {
+    delete GROUND[key];
+    const L = lanes(); if (L.length < 300) throw err;
+    console.warn('aerial photo failed (' + err.message + '): lining up against the road map\'s lane lines');
+    return L;
+  });
   return GROUND[key];
 }
 async function groundLoad(p) {
@@ -1576,8 +1586,13 @@ async function reAim(fr, th, s = tw) {
   if (s.cam !== cam) return;
   let res = s.swings && s.swings.length ? await aimSwings(G, fr, scaleCam(p, fr.k), s.swings) : null;
   if (s.cam !== cam) return;
-  if (!res || !res.ok || !res.r || res.r.fit < 0.35) {   // not one of the marked views (or no marks): look all the way round
-    const r2 = await aimSplit(G, fr, scaleCam(p, fr.k), { lock: true, pitchSpan: 15 });
+  if (!res || !res.ok || !res.r || res.r.fit < 0.45) {   // not a marked view: try along the roads first (same mast, tilt, zoom)
+    const rg = await aimGuided(G, fr, cam, { x: p.x, y: p.y }, scaleCam(p, fr.k));
+    if (s.cam !== cam) return;
+    if (rg && rg.r && (!res || !res.r || rg.r.fit > res.r.fit)) res = { ok: true, r: rg.r };
+  }
+  if (!res || !res.ok || !res.r || res.r.fit < 0.45) {   // not one of the marked views or a road heading: look all the way round
+    const r2 = await aimSplit(G, fr, scaleCam(p, fr.k), { lock: true, pitchSpan: 15, zoomSpan: 2 });
     if (!res || !res.r || (r2.r && r2.r.cost < res.r.cost)) res = r2;
   }
   if (s.cam !== cam) return;
@@ -1585,8 +1600,11 @@ async function reAim(fr, th, s = tw) {
   const r = res.r, q = scaleCam(r.p, 1 / fr.k);
   if (r.fit < 0.35 && !win) {   // background (no one watching): a weak guess is never saved over the user's views
     P.lost = true;   // ptzTick now only watches for the picture to match a saved view again (cheap, no re-aims)
-    say(s, `The camera moved to a view the road paint can't place (${Math.round(r.fit * 100)}% matched). Overlay off until it moves back to a saved view; open it to set this view by hand.`);
-    return;   // stays held: no overlay drawn from a wrong aim
+    // the best fit along its roads stays on the map, dimmed and unsaved, rather than no picture at all (2026-12-16)
+    const W0 = Math.round(fr.W / fr.k), H0 = Math.round(fr.H / fr.k), Hi = r.fit >= 0.2 && pg === PLANE_GEN ? camHi(q, W0, H0) : null, Hm = Hi && twInv(Hi);
+    if (Hm) { s.view = { Hi, W: W0, H: H0, cut: horizonCut({ H: Hm, Hi }, W0, H0), pose: q }; buildProj(s); }
+    say(s, `The camera moved to a view the road paint can't place for sure (${Math.round(r.fit * 100)}% matched). ` + (Hm ? 'Shown dimmed where its roads fit best, not saved' : 'Overlay off') + ' until it moves back to a saved view; open it to set this view by hand.');
+    return;   // stays held (dimmed): nothing saved from a weak aim
   }
   if (pg !== PLANE_GEN) return;   // area switched mid re-aim: the next tick redoes it in the new plane
   P.prev = s.vi; s.vi = -1; s.pins = []; s.autoP = q;
@@ -1785,7 +1803,7 @@ async function autoChain(c) {
     if (guided && guided.r.fit < 0.45) step(`Auto-calibrating: the roads' directions did not line up well enough (${Math.round(guided.r.fit * 100)}%) - searching all the way round...`);
     // blind circle: one mast height, the one for this kind of road (two doubled the wait for little gain)
     if (!night && (!guided || guided.r.fit < 0.45)) for (const h of [tw.estP && tw.estP.h > 14 ? 15 : 10]) {
-      const r = await aimSplit(G, frC, { x: g.x, y: g.y, h, yaw: 0, pitch: Math.atan2(h, 60), f: f0, roll: 0 }, { lock: true, pitchSpan: 15, zoomSpan: 3 });
+      const r = await aimSplit(G, frC, { x: g.x, y: g.y, h, yaw: 0, pitch: Math.atan2(h, 60), f: f0, roll: 0 }, { lock: true, pitchSpan: 15, zoomSpan: 2 });
       if (!alive()) return;
       all.push(...(r.all || []));
       if (r.ok && r.r && (!best || r.r.fit > best.r.fit)) best = r;

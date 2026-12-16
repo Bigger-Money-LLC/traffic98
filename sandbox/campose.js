@@ -20,6 +20,11 @@ const CAMPOSE = {
   AHEAD: 80,     // the heading points at the road this far along from where it passes the camera (m)
   SEP: 20,       // headings closer than this are one candidate (deg)
   MAX: 6,
+  // zoom range a guided aim may search either side of the starting view. The paint score always likes a wider view,
+  // so with x3 most aims ran to the 115 deg cap and came out skewed (calbench overlay pictures, 2026-12-16); x1.6
+  // still covers 40-100 deg for a freeway camera and 47-110 deg for a street camera
+  ZOOM: 1.6,
+  LANE: 3.5,     // lane width for the road-map lane lines (m)
   // starting height / tilt / horizontal view from Justin's hand-set views (shared-calib.json, 146 views, median):
   // freeway cams sit higher and look flatter; street cams are on signal poles
   DEF: { freeway: { h: 19, pitch: 17, fov: 65 }, street: { h: 10, pitch: 22, fov: 75 } },
@@ -125,4 +130,28 @@ function camPriorPose(cam, net, g, W, H, i = 0, list = null) {
   return { x: g.x, y: g.y, h: d.h, yaw: c.yaw, pitch: d.pitch * D, roll: 0, f: W / 2 / Math.tan((d.fov / 2) * D) };
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { CAMPOSE, camPriors, camPriorPose, camClass, cpNameParts, cpWords };
+// Lane lines drawn from the road map: points every 0.5 m along each lane boundary of every road within R of g, in the
+// same form as the aerial photo's paint points (linecal groundFeatures). Used when the aerial photo can't be had, so
+// a camera can still be lined up against where its roads' lanes are. OSM centre lines are off by a few meters, so
+// this is coarser than the paint; it does get the road's direction and curve right (calbench overlay pictures).
+function cpLaneLines(net, g, R = 150) {
+  const pts = [], seen = new Set(), LW = CAMPOSE.LANE;
+  for (const e of net.list) {
+    if (!e.pts || e.pts.length < 2 || (e.level || 0) !== 0) continue;
+    if (!e.pts.some(([x, y]) => Math.hypot(x - g.x, y - g.y) < R + 50)) continue;
+    const nl = e.nl || 1, side = e.rev != null ? 0 : -nl / 2;   // two-way: lanes right of the line; one-way: centred
+    for (let i = 0; i + 1 < e.pts.length; i++) {
+      const [ax, ay] = e.pts[i], [bx, by] = e.pts[i + 1], len = Math.hypot(bx - ax, by - ay) || 1, nx = (by - ay) / len, ny = -(bx - ax) / len;
+      for (let s = 0; s < len; s += 0.5) {
+        const x0 = ax + ((bx - ax) * s) / len, y0 = ay + ((by - ay) * s) / len;
+        if (Math.hypot(x0 - g.x, y0 - g.y) > R) continue;
+        for (let k = 0; k <= nl; k++) {
+          const o = (side + k) * LW, x = x0 + nx * o, y = y0 + ny * o, key = Math.round(x * 2) + ',' + Math.round(y * 2);
+          if (!seen.has(key)) { seen.add(key); pts.push([x, y]); }
+        }
+      }
+    }
+  }
+  return pts;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = { CAMPOSE, camPriors, camPriorPose, camClass, cpNameParts, cpWords, cpLaneLines };

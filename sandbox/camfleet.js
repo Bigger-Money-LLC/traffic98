@@ -118,7 +118,7 @@ async function fleetAlign(s) {
     let best = guided && guided.r ? guided : null;
     if (!guided || guided.r.fit < 0.45) for (const h of [s.estP && s.estP.h > 14 ? 15 : 10]) {   // one mast height (speed)
       if (!alive() || A.proj !== proj0) { s.alignTried = false; return done(''); }   // area changed under it: try again later
-      const r = await aimSplit(G, frC, { x: g.x, y: g.y, h, yaw: 0, pitch: Math.atan2(h, 60), f: f0, roll: 0 }, { lock: true, pitchSpan: 15, zoomSpan: 3 });
+      const r = await aimSplit(G, frC, { x: g.x, y: g.y, h, yaw: 0, pitch: Math.atan2(h, 60), f: f0, roll: 0 }, { lock: true, pitchSpan: 15, zoomSpan: 2 });
       if (r.ok && r.r && (!best || r.r.fit > best.r.fit)) best = r;
     }
     if (!alive() || A.proj !== proj0) { s.alignTried = false; return done(''); }

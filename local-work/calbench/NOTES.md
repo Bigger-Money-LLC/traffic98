@@ -95,3 +95,17 @@ traffic as along-road anchor).
 - Cause 3 (this branch): road estimates competed with lined-up cameras: the window's estimate footprint could hide fleet cameras under it, and estimates took live video slots. Now lined-up cameras win both.
 - Load: with no hand view, a machine aim made at night is not used over one made by day.
 - Speed: the blind circle after a failed road-guided search runs one mast height (10 m street / 15 m freeway) instead of two.
+
+## Looking at the aims on real pictures (2026-12-16, no browser available in the cloud session)
+`overlay.js` + `overlay.py` draw the road map through a camera pose onto the saved reference pictures (data/calref);
+`osmaim.js` + `aimdraw.py` re-run the guided aim (road headings +-20 deg, mast locked) against lane lines drawn from
+the road map (the aerial photo host is blocked in the cloud session) and put picture | saved aim | new aim side by side.
+Only 11 of the 61 reference pictures have road data in the bundled areas (I-66 near Rosslyn, Lee Hwy, Glebe Rd).
+- Several saved machine aims are plainly off on their own picture (I-66 MM 74.3 WB day, MM 74.6 EB).
+- The guided aim's zoom search (x3) ran to the 115 deg cap on every picture: the paint score always prefers a wider
+  view. x1.6 (CAMPOSE.ZOOM) gave 94 and 78 deg on the two freeway pictures and lined the lanes up by eye.
+- Road-map lane lines are good enough on freeways (direction and curve right) and poor at street intersections
+  (OSM centre lines and lane counts are too rough there). Used only when the aerial photo fails or shows < 300 points.
+- I-66 MM 74.9 WB: the new search is worse than the saved aim (still runs to the zoom cap). Not solved.
+- VDOT freeway pictures carry a compass letter bottom-left (E, SE, ...). It agreed with only 2 of 10 hand-set
+  views within 45 deg, so it is not used (it may be the preset's label, not where the camera points now).
