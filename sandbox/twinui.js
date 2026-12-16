@@ -369,12 +369,22 @@ function saveViews(s = tw) {
   if (s === tw && typeof camMarks === 'function') camMarks();   // recolour this camera's map icon
   if (typeof sharedCalSync === 'function') sharedCalSync();   // PC: keep data/shared-calib.json current (sharedcal.js)
 }
+// a machine view that must never be brought back by a picture match or kept over others (2026-12-16, I-66 MM 72.9 WB):
+// wider than 115 deg (a paint-score artifact), a weak fit, or aimed at night (headlights; its night fingerprint then
+// matches every night picture better than the hand view's daylight one, so it would win at night and flip the camera)
+function viewUntrusted(v, s = tw) {
+  if (!v || v.manual || !v.cam) return false;
+  if (v.cam.f && v.W && 2 * Math.atan(v.W / 2 / v.cam.f) > 115 * Math.PI / 180) return true;
+  if (v.via === 'weak') return true;
+  return !!v.t && !!s.cam && s.cam.lon != null && sunAlt(s.cam.lon, s.cam.lat, v.t) < -4;   // bank re-aims too: night pictures
+}
 function loadCamModel(saved, s = tw) {
   s.swings = saved.swings || null;   // PTZ: the user's marked view centers [[lon, lat], ...]
   s.trim = trimLL(saved.trim) ? { poly: trimLL(saved.trim) } : null;   // old two-corner saves come back as the same box   // the map-space keep-rectangle survives the reload like every other view edit
   s.views = saved.views && saved.views.length ? saved.views : [{ cam: saved.cam, auto: saved.auto, pins: saved.pins, W: saved.W, H: saved.H, manual: saved.manual }];
   // machine re-aims wider than 115 deg are paint-score artifacts (briefly allowed by cb75a12): drop them; hand views stay
-  const wideBad = (v) => !v.manual && v.cam && v.cam.f && v.W && 2 * Math.atan(v.W / 2 / v.cam.f) > 115 * Math.PI / 180;
+  // and machine aims made at night or left weak: dropped too, as long as a trustworthy view remains (2026-12-16)
+  const wideBad = (v) => viewUntrusted(v, s);
   if (s.views.some(wideBad)) {
     if (s.views.some((v) => !wideBad(v))) { const cur = s.views[saved.vi | 0]; s.views = s.views.filter((v) => !wideBad(v)); saved.vi = Math.max(0, s.views.indexOf(cur)); }
     else { s.views = [{ ...s.views[0], cam: null, auto: null, thumb: null, refs: null }]; saved.vi = 0; }   // nothing trustworthy left: uncalibrated
@@ -1536,7 +1546,7 @@ async function ptzTick(s = tw) {
 function knownView(th, skip = -1, s = tw) {   // best-matching saved view of this camera, or -1
   let bi = -1, bs = -1;
   s.views.forEach((v, i) => {
-    if (!v.thumb || i === skip) return;
+    if (!v.thumb || i === skip || viewUntrusted(v, s)) return;
     const c = viewCheck(thumbUnpack(v.thumb), (v.alts || []).map(thumbUnpack), v.base || 1, th);
     if (!c.moved && c.same > bs) { bs = c.same; bi = i; }
   });
