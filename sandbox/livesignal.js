@@ -58,7 +58,10 @@ function sigSpeeds(prev, cur, dt) {
 function sigFrame(apps, cur, t, cam) {
   for (const a of apps) {
     let mov = 0, stp = 0;
-    for (const c of cur) if (c.e === a.eid && c.v !== undefined && c.s >= a.lo && c.s <= a.hi) { if (c.v > SIG.V_MOV) mov++; else if (c.v < SIG.V_STP) stp++; }
+    // only the last 15 m before the stop line counts: there moving = leaving on green, stopped = held by red. Further
+    // back a car rolling up to the queue mid-red also moves (an 80 s cycle read as 112 s), and the back of a queue
+    // still stands for seconds after green (the green read late and short)
+    for (const c of cur) if (c.e === a.eid && c.v !== undefined && c.s >= Math.max(a.lo, a.hi - 15) && c.s <= a.hi) { if (c.v > SIG.V_MOV) mov++; else if (c.v < SIG.V_STP) stp++; }
     if (!mov && !stp) continue;
     let L = SIG.obs.get(a.j);
     if (!L) SIG.obs.set(a.j, L = []);
