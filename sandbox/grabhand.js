@@ -3,6 +3,8 @@
 //   node grabhand.js            one still picture per hand-view camera, now (run it once by day and once at night)
 //   node grabhand.js --osm      also save the roads around each camera (needs serve.js running; once is enough)
 //   node grabhand.js --only "I-66"   just the cameras whose name contains this
+//   node grabhand.js --clip     also save a few seconds of each camera's live video (data/handbench/clips/*.ts), so
+//                               the bench can follow moving cars: which way the road runs and which side drives away
 // Writes data/handbench/<camera>__<time>_<day|night>.<jpg|png> and data/handbench/osm/<camera>.json (roads only,
 // trimmed to +-450 m), plus data/handbench/index.json. Reads data/shared-calib.json and data/camcache.json.
 // Pictures are public VDOT stills; nothing is sent anywhere. Skips a camera it already grabbed in the last 2 hours.
@@ -33,6 +35,21 @@ async function still(c) {   // the agency's still picture, retried a few times
   }
   return null;
 }
+async function getText(u) { const r = await fetch(u, { headers: { 'User-Agent': 'traffic98/0.1 (personal hobby traffic simulator)' }, signal: AbortSignal.timeout(20e3) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }
+async function clip(c) {   // the newest 2-3 pieces of the camera's live stream (each a few seconds), joined: plain MPEG-TS
+  let u = c.v, pl = await getText(u);
+  if (/#EXT-X-STREAM-INF/.test(pl)) {   // a list of qualities: take the first one
+    const v = pl.split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('#')); if (!v) return null;
+    u = new URL(v, u).href; pl = await getText(u);
+  }
+  const segs = pl.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).slice(-3);
+  const parts = [];
+  for (const sg of segs) {
+    const r = await fetch(new URL(sg, u).href, { headers: { 'User-Agent': 'traffic98/0.1 (personal hobby traffic simulator)' }, signal: AbortSignal.timeout(30e3) });
+    if (r.ok) parts.push(Buffer.from(await r.arrayBuffer()));
+  }
+  const b = Buffer.concat(parts); return b.length > 20000 ? b : null;
+}
 async function roads(c) {   // roads around the camera through serve.js (its Overpass race + cache), roads only
   const d = 0.0042, bbox = [c.la - d, c.lo - d * 1.3, c.la + d, c.lo + d * 1.3].map((x) => +x.toFixed(5));
   const r = await fetch('http://localhost:8098/osm?bbox=' + bbox.join(','), { signal: AbortSignal.timeout(120e3) });
@@ -48,7 +65,7 @@ async function roads(c) {   // roads around the camera through serve.js (its Ove
   // time of day by this computer's clock (Justin's, Eastern): dawn 6-9, day 9-16, dusk 16-18, night otherwise. --slot x overrides.
   const hour = new Date().getHours(), si = process.argv.indexOf('--slot');
   const slot = si > 0 ? process.argv[si + 1] : hour >= 6 && hour < 9 ? 'dawn' : hour >= 9 && hour < 16 ? 'day' : hour >= 16 && hour < 18 ? 'dusk' : 'night';
-  let got = 0, miss = [];
+  let got = 0, clips = 0, miss = [];
   for (const [name] of hand) {
     let c = byName.get(norm(name));
     const at = shared[name].at;   // renamed in the feed: the listed camera within 40 m of where it was
@@ -58,6 +75,16 @@ async function roads(c) {   // roads around the camera through serve.js (its Ove
     if (flag('--osm') && !e.osm) {
       try { const o = await roads(c); const f = 'osm/' + key(name) + '.json'; fs.writeFileSync(path.join(OUT, f), JSON.stringify(o)); e.osm = f; console.log('roads   ', name); }
       catch (err) { console.log('roads failed', name, err.message); }
+    }
+    if (flag('--clip') && c.v && /^https?:/.test(c.v)) {
+      const cl = e.clips || (e.clips = []), lc = cl.length ? cl[cl.length - 1].t : 0;
+      if (Date.now() - lc >= 2 * 3600e3) {
+        try {
+          const b = await clip(c);
+          if (b) { const t = Date.now(), f = `clips/${key(name)}__${t}_${slot}.ts`; fs.mkdirSync(path.join(OUT, 'clips'), { recursive: true }); fs.writeFileSync(path.join(OUT, f), b); cl.push({ f, t, slot }); clips++; console.log('video   ', name); }
+          else miss.push(name + ' (video did not load)');
+        } catch (err) { miss.push(name + ' (video: ' + err.message + ')'); }
+      }
     }
     const last = e.files.length ? e.files[e.files.length - 1].t : 0;
     if (Date.now() - last < 2 * 3600e3) continue;
@@ -71,6 +98,6 @@ async function roads(c) {   // roads around the camera through serve.js (its Ove
     await sleep(400);
   }
   fs.writeFileSync(idxF, JSON.stringify(index, null, 1));
-  console.log(`\n${got} pictures saved (${slot}) of ${hand.length} hand-view cameras in data/handbench.`);
+  console.log(`\n${got} pictures and ${clips} video clips saved (${slot}) of ${hand.length} hand-view cameras in data/handbench.`);
   if (miss.length) console.log('Skipped:\n  ' + miss.join('\n  '));
 })().catch((e) => { console.error('grabhand:', e.message); process.exit(1); });
