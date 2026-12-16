@@ -13,7 +13,9 @@ const AREAS = {
   la_405: [33.930, -118.375, 33.945, -118.360],
   houston_katy: [29.780, -95.565, 29.792, -95.545],
 };
-const fast = (e) => e && (e.cls === 'motorway' || e.cls === 'trunk');
+// freeway = motorway, or a trunk built like one (>= 45 mph). A 35 mph signalized trunk (US-1 in Crystal City) is an
+// arterial: counting its red-light queues as freeway congestion made I-395 look jammed
+const fast = (e) => e && (e.cls === 'motorway' || (e.cls === 'trunk' && e.vmax >= 20));
 const MPH = 0.44704, BIN = 60;
 (async () => {
   const outAll = {};
