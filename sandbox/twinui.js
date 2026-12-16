@@ -104,7 +104,7 @@ MENUS.twedit = () => [
   ['Adjust view...', () => $('twAdj').click(), '', $('twAdj').disabled],
   ['Move on map...', () => $('twMove').click(), '', $('twMove').disabled],
   ['Match map view (tilt the map like the video first)', () => mapMatch(), '', !tw.cam],
-  [tw.point ? 'Point where it looks (click the map...)' : 'Point where it looks...', () => pointOpen(!tw.point), '', !tw.camP],
+  [tw.point ? 'Point where it looks (click the map...)' : 'Point where it looks...', () => pointOpen(!tw.point), '', !(tw.camP || tw.estP)],
   [tw.alts && tw.alts.cam === tw.cam ? `Try another direction (${tw.altI + 1} of ${tw.alts.list.length})` : 'Try another direction', () => useDirAlt(tw.altI + 1), '', !(tw.alts && tw.alts.cam === tw.cam)],
   ['Trim video...', () => $('twTrim').click(), '', false],
   '-',
@@ -1350,19 +1350,25 @@ function useDirAlt(i) {   // Edit > Try another direction: swap to the next head
 }
 // Layer 2 of the direction fix: one map click = where the middle of the picture looks. Only the heading turns; auto's
 // tilt, zoom and height stay (calbench pointbench2.js: 12/14 within 10 deg; re-searching the paint after drifted, 9/14).
+// Also works on a road or night guess (2026-12-16, Justin marked where US50 EB / I-66 really looks): there the guess's
+// tilt is aimed at the click too, so the middle of the picture lands on it, and the result is kept as a hand view.
 function pointOpen(on) {
-  tw.point = !!(on && tw.camP);
+  tw.point = !!(on && (tw.camP || tw.estP));
   map.getCanvas().style.cursor = tw.point ? 'crosshair' : '';
   if (tw.point) autoMsg('Click the map where the middle of the camera picture is looking (the road it points down).');
 }
 map.on('click', (e) => {
-  if (!tw.point || !tw.camP || !tw.view) return;
-  const p = tw.camP, g = toXYp(e.lngLat.lng, e.lngLat.lat);
+  if (!tw.point || !(tw.camP || tw.estP) || !tw.view) return;
+  const guess = !tw.camP, p = tw.camP || tw.estP, g = toXYp(e.lngLat.lng, e.lngLat.lat), d = Math.hypot(g.x - p.x, g.y - p.y);
   pointOpen(false);
-  if (Math.hypot(g.x - p.x, g.y - p.y) < 3) return autoMsg('That click is on the camera itself - click further out along the road it looks down.');
-  const v = tw.views[tw.vi]; if (v) v.manual = true;   // aim set by hand
+  if (d < 3) return autoMsg('That click is on the camera itself - click further out along the road it looks down.');
+  const v = tw.views[tw.vi]; if (v && !guess) v.manual = true;   // aim set by hand
   const q = { ...p, yaw: Math.atan2(g.y - p.y, g.x - p.x) };
+  if (guess) { q.pitch = Math.min(60, Math.max(2, Math.atan2(p.h || 10, d) * 180 / Math.PI)) * Math.PI / 180; q.roll = 0; tw.vi = -1; }
+  if (tw.ptz.held) holdView(false, tw);
+  tw.ptz.lost = false;
   setCamModel(q, tw.view.W, tw.view.H);
+  { const w = tw.views[tw.vi]; if (w) { w.manual = true; saveViews(tw); } }
   if (tw.adj) adjSync();
   autoMsg(`Turned to compass ${Math.round(((90 - q.yaw * 180 / Math.PI) % 360 + 360) % 360)}\u00b0. Still a bit off? Edit > Adjust view... for fine control (Snap tightens it).`);
 });

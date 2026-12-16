@@ -51,3 +51,10 @@ sandbox/twinui.js (aimGuided zoom + optional base pose, groundFor falls back to 
 road headings before the all-round search, unsure background re-aim keeps a dimmed unsaved guess), sandbox/camfleet.js
 (all-round zoom span), local-work/calbench/{overlay.js,overlaylib.js,overlay.py,osmaim.js,aimdraw.py,NOTES.md}.
 No traffic-logic files touched. Gates: test, edittest, osmtest, twintest, linecaltest, posetest all pass.
+
+### 2026-12-16 ~04:00 UTC - Claude (camera branch `claude/camera-auto-projection`)
+sandbox/twinui.js only: no move check after dark (view kept until daylight); machine aims at the zoom search's widest
+(>= 113.5 deg) dropped at load, even a camera's only one; one map picture per camera (the background copy of the open
+camera never draws); a picture reaches at most 250 m from its camera; Edit > Point where it looks... now also works on
+a road or night guess (heading and tilt aimed at the click) and saves it as a hand view. No traffic files touched.
+Next phase (Justin, 03:51Z): PTZ cameras should swing their map picture round with the camera on their own.
