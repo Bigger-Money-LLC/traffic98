@@ -159,7 +159,7 @@ function osmToBase(osm, bbox, opt = {}) {
       }
     }
   }
-  const merged = mergeClusters(nodes, edges);
+  const merged = mergeClusters(nodes, edges, sigs);
   junctionBoxes(nodes, merged);
   return { nodes, edges: merged, signals: sigs, proj, bbox };
 }
@@ -199,7 +199,7 @@ function junctionBoxes(nodes, edges) {
 // intersection (one signal controller, one conflict area), so junction points joined by a short road are merged
 // into one node at their center. Without this, cars get trapped on the stub between two separately-run signals.
 const CLUSTER_M = 25;
-function mergeClusters(nodes, edges) {
+function mergeClusters(nodes, edges, sigs = []) {
   const nb = {};
   for (const e of edges) { (nb[e.from] ||= new Set()).add(e.to); (nb[e.to] ||= new Set()).add(e.from); }
   const isJ = (id) => nb[id] && nb[id].size > 2;
@@ -217,7 +217,16 @@ function mergeClusters(nodes, edges) {
   // 2-in-2-out junction where 65 mph traffic queued for a junction claim (LA 405's top jam).
   const FWY = { motorway: 1, motorway_link: 1 }, fw = {};
   for (const e of edges) for (const n of [e.from, e.to]) fw[n] = (fw[n] ?? true) && !!FWY[e.cls];
-  for (const e of edges) if (joins(e.from) && joins(e.to) && len(e) < CLUSTER_M && !(fw[e.from] && fw[e.to])) { const a = find(e.from), b = find(e.to); if (a !== b) { par[a] = a; par[b] = a; } }
+  // nor between two points where nothing crosses: a plain diverge (1 in), a plain merge (1 out), or a two-way road
+  // splitting into two one-way carriageways. Ohio Dr NW at the Potomac Fwy's south end: the split, the Memorial
+  // Bridge link's diverge and the Fwy/Ohio Dr diverge sit 20-25 m apart. Fused, the southbound carriageway could
+  // turn left onto the bridge link across the northbound one and waited at the box: a queue back up the Fwy ramp.
+  const nIn = {}, nOut = {}, arc = new Set();
+  for (const e of edges) { nIn[e.to] = (nIn[e.to] || 0) + 1; nOut[e.from] = (nOut[e.from] || 0) + 1; arc.add(e.from + '>' + e.to); }
+  const twoWay = (n) => [...nb[n]].filter((m) => arc.has(n + '>' + m) && arc.has(m + '>' + n)).length;
+  const lit = (n) => sigs.some((g) => Math.hypot(g.x - nodes[n].x, g.y - nodes[n].y) < 30);   // a signal there: keep it one junction
+  const plain = (n) => nb[n] && nb[n].size === 3 && !lit(n) && (nIn[n] === 1 || nOut[n] === 1 || (nIn[n] === 2 && nOut[n] === 2 && twoWay(n) === 1));
+  for (const e of edges) if (joins(e.from) && joins(e.to) && len(e) < CLUSTER_M && !(fw[e.from] && fw[e.to]) && !(plain(e.from) && plain(e.to))) { const a = find(e.from), b = find(e.to); if (a !== b) { par[a] = a; par[b] = a; } }
   const groups = {};
   for (const id in nodes) { const r = find(id); if (r !== id || par[id] !== undefined) (groups[r] ||= new Set()).add(id); }
   const to = {};
