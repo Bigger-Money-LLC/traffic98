@@ -1,0 +1,35 @@
+views 139 with a clip 135 PTZ views (left out of int/hwy) 14
+
+all139 / map  [first,rank,score,named2,named1,cls,link,dist,jcos,rev]
+  int  n  49 | first guess <=10 12% <=30 27% | re-ranked <=10 12% <=30 31% | best of 4 <=30 71%
+  hwy  n  72 | first guess <=10 18% <=30 42% | re-ranked <=10 15% <=30 42% | best of 4 <=30 92%
+  all  n 121 | first guess <=10 16% <=30 36% | re-ranked <=10 14% <=30 37% | best of 4 <=30 83%
+
+all139 / motion  [first,onroad,along,speed,keep]
+  int  n  49 | first guess <=10 12% <=30 27% | re-ranked <=10 10% <=30 27% | best of 4 <=30 71%
+  hwy  n  72 | first guess <=10 18% <=30 42% | re-ranked <=10 15% <=30 39% | best of 4 <=30 92%
+  all  n 121 | first guess <=10 16% <=30 36% | re-ranked <=10 13% <=30 34% | best of 4 <=30 83%
+
+all139 / both  [first,rank,score,named2,named1,cls,link,dist,jcos,rev,onroad,along,speed,keep,axis]
+  int  n  49 | first guess <=10 12% <=30 27% | re-ranked <=10 12% <=30 31% | best of 4 <=30 71%
+  hwy  n  72 | first guess <=10 18% <=30 42% | re-ranked <=10 13% <=30 39% | best of 4 <=30 92%
+  all  n 121 | first guess <=10 16% <=30 36% | re-ranked <=10 12% <=30 36% | best of 4 <=30 83%
+
+match44 / map  [first,rank,score,named2,named1,cls,link,dist,jcos,rev]
+  int  n  34 | first guess <=10 12% <=30 26% | re-ranked <=10 12% <=30 32% | best of 4 <=30 74%
+  hwy  n   4 | first guess <=10 0% <=30 25% | re-ranked <=10 0% <=30 0% | best of 4 <=30 75%
+  all  n  38 | first guess <=10 11% <=30 26% | re-ranked <=10 11% <=30 29% | best of 4 <=30 74%
+
+match44 / motion  [first,onroad,along,speed,keep]
+  int  n  34 | first guess <=10 12% <=30 26% | re-ranked <=10 9% <=30 26% | best of 4 <=30 74%
+  hwy  n   4 | first guess <=10 0% <=30 25% | re-ranked <=10 25% <=30 50% | best of 4 <=30 75%
+  all  n  38 | first guess <=10 11% <=30 26% | re-ranked <=10 11% <=30 29% | best of 4 <=30 74%
+
+match44 / both  [first,rank,score,named2,named1,cls,link,dist,jcos,rev,onroad,along,speed,keep,axis]
+  int  n  34 | first guess <=10 12% <=30 26% | re-ranked <=10 12% <=30 32% | best of 4 <=30 74%
+  hwy  n   4 | first guess <=10 0% <=30 25% | re-ranked <=10 25% <=30 25% | best of 4 <=30 75%
+  all  n  38 | first guess <=10 11% <=30 26% | re-ranked <=10 13% <=30 32% | best of 4 <=30 74%
+all139 int {"cases":35,"chance":10,"first":13,"rank":13,"score":13,"named2":13,"named1":7,"cls":13,"link":13,"dist":10,"jcos":12,"rev":15,"onroad":15,"along":11,"speed":13,"keep":13,"axis":9,"lookAlongBigRoad":"30/35","vertWhenAlongBig":"0.26","vertOtherwise":"0.27"}
+all139 hwy {"cases":66,"chance":25,"first":30,"rank":22,"score":30,"named2":30,"named1":30,"cls":30,"link":26,"dist":31,"jcos":34,"rev":26,"onroad":32,"along":27,"speed":30,"keep":26,"axis":29,"lookAlongBigRoad":"64/66","vertWhenAlongBig":"0.27","vertOtherwise":"0.07"}
+match44 int {"cases":25,"chance":7,"first":9,"rank":9,"score":9,"named2":9,"named1":3,"cls":9,"link":9,"dist":5,"jcos":10,"rev":11,"onroad":12,"along":8,"speed":9,"keep":11,"axis":5,"lookAlongBigRoad":"22/25","vertWhenAlongBig":"0.33","vertOtherwise":"0.34"}
+match44 hwy {"cases":3,"chance":1,"first":1,"rank":0,"score":1,"named2":1,"named1":1,"cls":1,"link":1,"dist":2,"jcos":0,"rev":1,"onroad":2,"along":2,"speed":1,"keep":2,"axis":0,"lookAlongBigRoad":"3/3","vertWhenAlongBig":"0.23","vertOtherwise":"0.00"}
