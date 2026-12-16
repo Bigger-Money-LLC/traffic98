@@ -45,7 +45,9 @@ async function roads(c) {   // roads around the camera through serve.js (its Ove
 }
 
 (async () => {
-  const hour = new Date().getHours(), slot = hour >= 7 && hour < 17 ? 'day' : 'night';
+  // time of day by this computer's clock (Justin's, Eastern): dawn 6-9, day 9-16, dusk 16-18, night otherwise. --slot x overrides.
+  const hour = new Date().getHours(), si = process.argv.indexOf('--slot');
+  const slot = si > 0 ? process.argv[si + 1] : hour >= 6 && hour < 9 ? 'dawn' : hour >= 9 && hour < 16 ? 'day' : hour >= 16 && hour < 18 ? 'dusk' : 'night';
   let got = 0, miss = [];
   for (const [name] of hand) {
     let c = byName.get(norm(name));

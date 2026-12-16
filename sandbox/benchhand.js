@@ -197,7 +197,7 @@ for (const cs of cases()) {
   console.log(`${cs.grp.padEnd(3)} ${cs.slot.padEnd(5)} ${cs.name.slice(0, 34).padEnd(34)} ` + methods.map((m) => { const r = row.r[m]; return `${m}: ${r ? `${String(Math.round(r.dh)).padStart(3)}deg ${String(Math.round(r.dc)).padStart(4)}m` : '   -        '}`; }).join('  '));
 }
 console.log('\nscore: % within 15 deg | % within 25 m (centre) | median heading err | median centre err   (n = cases)');
-for (const gname of ['hwy', 'int', 'ptz']) for (const slot of ['day', 'night', 'all']) {
+for (const gname of ['hwy', 'int', 'ptz']) for (const slot of ['dawn', 'day', 'dusk', 'night', 'all']) {
   const rs = rows.filter((r) => r.grp === gname && (slot === 'all' || r.slot === slot));
   if (!rs.length) continue;
   const line = methods.map((m) => {

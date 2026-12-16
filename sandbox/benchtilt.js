@@ -89,7 +89,7 @@ for (const cs of cases()) {
 }
 const med = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
 console.log('\ntilt read from the picture: found / % within 4 deg of the hand view / median error   (n = pictures)');
-for (const gname of ['hwy', 'int']) for (const slot of ['day', 'night']) {
+for (const gname of ['hwy', 'int']) for (const slot of ['dawn', 'day', 'dusk', 'night']) {
   const rs = rows.filter((r) => r.grp === gname && r.slot === slot); if (!rs.length) continue;
   console.log(`${gname} ${slot.padEnd(5)} n${String(rs.length).padStart(3)}  ` + Object.keys(READERS).map((m) => {
     const ok = rs.map((r) => r.r[m]).filter(Boolean), fk = ok.map((x) => x.fk).filter(Boolean);
