@@ -112,7 +112,7 @@ async function fleetAlign(s) {
     const guided = await aimGuided(G, frC, c, g, null, night ? 1.15 : null);   // night: keep the zoom near the road default
     if (night) {
       if (!alive() || A.proj !== proj0) { s.alignTried = false; return done(''); }
-      if (guided && guided.r.fit >= 0.45 && !s.camP) setEstimate(scaleCam(guided.r.p, 1 / fr.k), Math.round(fr.W / fr.k), Math.round(fr.H / fr.k), s);
+      if (guided && guided.r.fit >= 0.45 && !s.camP && !acrossRoad(guided.r.p.yaw, s)) setEstimate(scaleCam(guided.r.p, 1 / fr.k), Math.round(fr.W / fr.k), Math.round(fr.H / fr.k), s);
       s.darkT = Date.now(); return done('dark - lines up by day');
     }
     let best = guided && guided.r ? guided : null;
@@ -123,8 +123,9 @@ async function fleetAlign(s) {
     }
     if (!alive() || A.proj !== proj0) { s.alignTried = false; return done(''); }
     if (localStorage.getItem('twin:' + c.name)) return done('');   // calibrated meanwhile (window): don't overwrite
+    best = alongRoad(best, (guided && guided.all) || [], s);   // never across its highway (twinui.js acrossRoad)
     if (!best || !best.r || best.r.fit < 0.45) {   // keep the road-guided aim as a better rough placement if it found some paint
-      if (guided && guided.r.fit >= 0.25 && !s.camP) setEstimate(scaleCam(guided.r.p, 1 / fr.k), Math.round(fr.W / fr.k), Math.round(fr.H / fr.k), s);
+      if (guided && guided.r.fit >= 0.25 && !s.camP && !acrossRoad(guided.r.p.yaw, s)) setEstimate(scaleCam(guided.r.p, 1 / fr.k), Math.round(fr.W / fr.k), Math.round(fr.H / fr.k), s);
       return done('could not line up - open it to calibrate');
     }
     const p = scaleCam(best.r.p, 1 / fr.k);

@@ -78,7 +78,8 @@ document.querySelector('#cam .window-body').insertAdjacentHTML('beforeend', `
     <input type="range" id="twOp" min="0" max="100" value="75" style="flex:1"><span class="note" id="twOpv" style="width:36px">75%</span></div>
   <div class="row" style="margin-top:4px"><label for="twLinesOp">Traffic lines</label>
     <input type="range" id="twLinesOp" min="0" max="100" value="55" style="flex:1"><span class="note" id="twLinesOpv" style="width:36px">55%</span></div>
-  <div style="margin-top:4px" title="Every camera's picture on the map at full strength, even when unsure (the status line says so instead), with an outline and an arrow for where the open camera points, its heading and why it was chosen. Untick for the old dimming."><input type="checkbox" id="twShowAim" checked><label for="twShowAim">Show aim (full strength, outline and arrow)</label></div>`);
+  <div style="margin-top:4px" title="Every camera's picture on the map at full strength, even when unsure (the status line says so instead), with an outline and an arrow for where the open camera points, its heading and why it was chosen. Untick for the old dimming."><input type="checkbox" id="twShowAim" checked><label for="twShowAim">Show aim (full strength, outline and arrow)</label></div>
+  <div class="btns" style="margin-top:4px"><button id="twPointBtn" title="Wrong way? Click this, then click the map where the middle of the picture looks. The picture turns and tilts there and is kept as your own view; Edit > Adjust view... only for fine-tuning after.">Point where it looks...</button></div>`);
 $('camV').insertAdjacentHTML('afterend', '<canvas id="twOv" style="position:absolute;pointer-events:none"></canvas>');
 $('camV').parentElement.style.position = 'relative';
 
@@ -385,10 +386,39 @@ function awayFromHand(yaw, s = tw) {
   const off = (a) => { const d = Math.abs(a - yaw) % (2 * Math.PI); return Math.min(d, 2 * Math.PI - d); };
   return H.every((v) => off(v.cam.yaw) > 120 * Math.PI / 180);
 }
+// a highway camera's machine aim more than 50 deg off its own highway, both ways: across the road, not along it.
+// Justin flagged Beltway aims sitting sideways (I-495 MM 52.9 SB at 226 deg where the road runs about 150/330, 50.5 SB,
+// 56.4 NB), 2026-12-16. Only cameras whose name starts with a highway that runs past them; hand views never.
+function roadYaws(s = tw) {
+  if (!s.cam || s.cam.lon == null || typeof A === 'undefined' || !A || !A.net || typeof camPriors !== 'function') return null;
+  const k = s.cam.name + '|' + A.net.list.length;
+  if (s.roadY && s.roadY.k === k) return s.roadY.v;
+  let v = null;
+  try {
+    const g = toXYp(s.cam.lon, s.cam.lat);
+    if (camClass(s.cam, A.net, g) === 'freeway') { const L = camPriors(s.cam, A.net, g).filter((c) => c.named === 2); if (L.length) v = L.map((c) => c.yaw); }
+  } catch (e) { v = null; }
+  s.roadY = { k, v };
+  return v;
+}
+function acrossRoad(yaw, s = tw) {
+  const R = roadYaws(s);
+  if (!R || yaw == null) return false;
+  const off = (a) => { const d = Math.abs(a - yaw) % (2 * Math.PI); return Math.min(d, 2 * Math.PI - d); };
+  return R.every((a) => off(a) > 50 * Math.PI / 180);
+}
+// the best paint fit that runs along the camera's highway (best itself when it does, or nothing fits along it)
+function alongRoad(best, all, s = tw) {
+  if (!best || !best.r || !acrossRoad(best.r.p.yaw, s)) return best;
+  let b = null;
+  for (const q of all || []) if (q && q.r && q.r.p && !acrossRoad(q.r.p.yaw, s) && (!b || q.r.fit > b.r.fit)) b = q;
+  return b && b.r.fit >= 0.45 ? b : null;
+}
 const WIDE_CAP = 113.5 * Math.PI / 180;   // machine aims this wide hit the zoom search's limit (see loadCamModel)
 function viewUntrusted(v, s = tw) {
   if (!v || v.manual || !v.cam) return false;
   if (awayFromHand(v.cam.yaw, s)) return true;
+  if (acrossRoad(v.cam.yaw, s)) return true;
   if (v.cam.f && v.W && 2 * Math.atan(v.W / 2 / v.cam.f) >= WIDE_CAP) return true;
   if (v.via === 'weak') return true;
   return !!v.t && !!s.cam && s.cam.lon != null && sunAlt(s.cam.lon, s.cam.lat, v.t) < -4;   // bank re-aims too: night pictures
@@ -406,7 +436,7 @@ function loadCamModel(saved, s = tw) {
   // views sit at 113.5-115 and Justin flagged many of them (I-66 MM 62.5 EB at 194 deg looking SE, Beltway 50.5 SB,
   // 52.2 NB, Gallows Rd), 2026-12-16. Such views go even when they are a camera's only ones: the road guess is better.
   const wide = (v) => !v.manual && v.cam && v.cam.f && v.W && 2 * Math.atan(v.W / 2 / v.cam.f) >= WIDE_CAP;
-  const wideBad = s.views.some((v) => !viewUntrusted(v, s)) ? (v) => viewUntrusted(v, s) : (v) => wide(v) || awayFromHand(v.cam && v.cam.yaw, s) && !v.manual;
+  const wideBad = s.views.some((v) => !viewUntrusted(v, s)) ? (v) => viewUntrusted(v, s) : (v) => wide(v) || !v.manual && v.cam && (awayFromHand(v.cam.yaw, s) || acrossRoad(v.cam.yaw, s));
   if (s.views.some(wideBad)) {
     // the view in use was dropped: no index, so the newest hand view is picked below (not simply the first one:
     // I-66 MM 72.2 EB came back on its Dec 9 hand view at 39 deg instead of the Dec 11 one at 275, 2026-12-16)
@@ -1358,8 +1388,10 @@ function useDirAlt(i) {   // Edit > Try another direction: swap to the next head
 function pointOpen(on) {
   tw.point = !!(on && (tw.camP || tw.estP));
   map.getCanvas().style.cursor = tw.point ? 'crosshair' : '';
+  if ($('twPointBtn')) $('twPointBtn').textContent = tw.point ? 'Click the map... (click here to cancel)' : 'Point where it looks...';
   if (tw.point) autoMsg('Click the map where the middle of the camera picture is looking (the road it points down).');
 }
+$('twPointBtn').onclick = () => pointOpen(!tw.point);   // the quick fix, right under the picture (Justin spent long on the sliders)
 map.on('click', (e) => {
   if (!tw.point || !(tw.camP || tw.estP) || !tw.view) return;
   const guess = !tw.camP, p = tw.camP || tw.estP, g = toXYp(e.lngLat.lng, e.lngLat.lat), d = Math.hypot(g.x - p.x, g.y - p.y);
@@ -1667,10 +1699,11 @@ async function reAim(fr, th, s = tw) {
   const rb = await relocFromBank(s, fr);
   if (s.cam !== cam0) return;
   const flip = (q) => {   // a re-aim pointing away from all of this camera's hand views: not saved, nothing changes
-    if (!awayFromHand(q.yaw, s)) return false;
+    const away = awayFromHand(q.yaw, s), across = !away && acrossRoad(q.yaw, s);
+    if (!away && !across) return false;
     P.lost = true;
-    if (!s.view && P.held && P.held.view) { s.view = P.held.view; buildProj(s); }   // last good stays, dimmed
-    say(s, 'The camera moved, but the new aim pointed the opposite way from your hand-set views, so it was not used. Keeping the last good calibration (dimmed); Adjust view... to set this view by hand.');
+    if (!s.view && P.held && P.held.view) { s.view = P.held.view; buildProj(s); }   // last good stays
+    say(s, 'The camera moved, but the new aim ' + (away ? 'pointed the opposite way from your hand-set views' : 'pointed across its highway instead of along it') + ', so it was not used. Keeping the last good calibration (low confidence); Edit > Point where it looks... sets it by hand.');
     return true;
   };
   if (rb && flip(scaleCam(rb.r.p, 1 / fr.k))) return;
@@ -1925,10 +1958,11 @@ async function autoChain(c) {
       if (r.ok && r.r && (!best || r.r.fit > best.r.fit)) best = r;
     }
   } catch (err) { if (alive()) step('Auto-calibrating: the aerial photo would not load (' + err.message + '); watching traffic instead.'); }
+  best = alongRoad(best, all, tw); if (guided && guided.r && acrossRoad(guided.r.p.yaw, tw)) guided = null;   // never across its highway
   if (night) {
     if (pg === PLANE_GEN && guided && guided.r.fit >= 0.45 && !tw.camP) setEstimate(scaleCam(guided.r.p, 1 / fr.k), Math.round(fr.W / fr.k), Math.round(fr.H / fr.k));
     return autoMsg('It is dark, so the road paint can\'t be trusted: shown dimmed ' + (guided && guided.r.fit >= 0.45 ? 'where the paint best fits its road' : 'where its road says it looks') +
-      ', nothing saved. It lines itself up when you open it in daylight; Adjust view... sets it by hand now.');
+      ', nothing saved. It lines itself up when you open it in daylight. Wrong? Point where it looks... below, then one click on the map.');
   }
   if (best && best.r && best.r.fit >= 0.45) {
     const p = scaleCam(best.r.p, 1 / fr.k);
