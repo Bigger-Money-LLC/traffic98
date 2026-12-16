@@ -136,11 +136,62 @@ function xjuncPose(cs, fr) {
   const k = d > 60 ? (d - 25) / d : 0, x = cs.g.x + dx * k, y = cs.g.y + dy * k, dd = d * (1 - k);
   return { ...p0, x, y, yaw: Math.atan2(dy, dx), pitch: Math.max(p0.pitch, Math.atan2(p0.h, dd + 8)) };
 }
+// Justin: an intersection camera sits on one of the junction's corners and most often looks down one of its roads,
+// across the middle. Candidates: from the listed spot, aim 40 m down each road leaving the named junction.
+function armPoses(cs, fr) {
+  const cam = { name: cs.name }, p0 = CP.camPriorPose(cam, cs.a.net, cs.g, fr.W, fr.H, 0); if (!p0) return [];
+  const net = cs.a.net, J = namedJunction(net, cs.name, cs.g); if (!J) return [p0];
+  const id = Object.keys(net.nodes).find((k) => net.nodes[k] === J.n), arms = [];
+  for (const k of [...(net.outs[id] || []), ...(net.ins[id] || [])]) {
+    const e = typeof k === 'object' ? k : net.edges[k]; if (!e || !e.pts) continue;
+    const st = e.from === id ? e.pts : [...e.pts].reverse(), q = st.find((p) => Math.hypot(p[0] - J.n.x, p[1] - J.n.y) > 25) || st[st.length - 1];
+    const a = Math.atan2(q[1] - J.n.y, q[0] - J.n.x);
+    if (!arms.some((b) => Math.abs(wrap((a - b.a) * 180 / Math.PI + 180) - 180) < 20)) arms.push({ a, rank: e.rank || 0 });
+  }
+  arms.sort((u, v) => v.rank - u.rank);
+  return arms.map(({ a }) => { const x = J.n.x + 40 * Math.cos(a), y = J.n.y + 40 * Math.sin(a), d = Math.hypot(x - cs.g.x, y - cs.g.y);
+    return { ...p0, yaw: Math.atan2(y - cs.g.y, x - cs.g.x), pitch: Math.max(p0.pitch, Math.atan2(p0.h, d + 20)) }; });
+}
 const METHODS = {
+  arm(cs, fr) { return armPoses(cs, fr)[0] || null; },
+  armo(cs, fr) { const hy = comp(cs.v.cam.yaw); let b = null; for (const p of armPoses(cs, fr)) if (!b || diff(comp(p.yaw), hy) < diff(comp(b.yaw), hy)) b = p; return b; },
+  armpick(cs, fr) {
+    const P = armPoses(cs, fr); if (P.length < 2) return P[0] || null;
+    const G = CP.cpLaneLines(cs.a.net, cs.g), V = LCm.videoFeatures(fr.rgba, fr.W, fr.H, fr.top), S = LCm.lineSetup(G, V, cs.g.x, cs.g.y), SF = { ...S, ...S.full };
+    let best = null;
+    P.forEach((p0, i) => { for (const dy of [-8, 0, 8]) for (const dp of [-5, 0, 5]) {
+      const p = { ...p0, yaw: p0.yaw + dy * D, pitch: p0.pitch + dp * D }, c = LCm.lineCost(p, SF, 12) + 0.01 * i;
+      if (!best || c < best.c) best = { c, p }; } });
+    return best && best.p;
+  },
   // what a new camera gets with no picture help: the top road prior, class defaults
   prior(cs, fr) { return CP.camPriorPose({ name: cs.name }, cs.a.net, cs.g, fr.W, fr.H, 0); },
   // not a method: the best of the road priors, cheating with the hand view (how good a perfect picker could be)
   oracle4(cs, fr) { return oracleK(cs, fr, 4); },
+  // highways (Justin): settle which way by bridges. Per road guess, where the map's overpasses ahead would cross the
+  // picture; reward a guess whose overpass rows have long level edges in the picture, and one with no overpass ahead
+  // where the picture shows none.
+  bridge(cs, fr) {
+    const cam = { name: cs.name }, L = CP.camPriors(cam, cs.a.net, cs.g).slice(0, 4); if (!L.length) return null;
+    const W = fr.W, H = fr.H, g = RR.rrGray(fr.rgba, W * H), S = RR.rrSegments(g, W, H, fr.top);
+    const rows = new Float32Array(H);
+    for (const sg of S) { const a = Math.abs(Math.atan2(sg.d[1], sg.d[0]) * 180 / Math.PI) % 180; if ((a < 14 || a > 166) && sg.L > W * 0.08) for (let y = Math.max(0, Math.round(sg.c[1]) - 3); y <= Math.min(H - 1, Math.round(sg.c[1]) + 3); y++) rows[y] += sg.L; }
+    const band = (v) => { let m = 0; for (let y = Math.max(0, Math.round(v) - 12); y <= Math.min(H - 1, Math.round(v) + 12); y++) m = Math.max(m, rows[y]); return m / W; };
+    let strongest = 0; for (let y = fr.top; y < H * 0.85; y++) strongest = Math.max(strongest, rows[y] / W);
+    const bridges = cs.a.net.list.filter((e) => (e.level || 0) > 0 && e.pts && e.pts.some(([x, y]) => Math.hypot(x - cs.g.x, y - cs.g.y) < 400));
+    let best = null;
+    for (let i = 0; i < L.length; i++) {
+      const p = CP.camPriorPose(cam, cs.a.net, cs.g, W, H, i, L); if (!p) continue;
+      let vs = [];
+      for (const e of bridges) { if (L[i].road && (e.name || e.ref || e.cls) === L[i].road) continue; const us = []; for (const [x, y] of e.pts) { const d = Math.hypot(x - p.x, y - p.y); if (d < 25 || d > 350) continue; const q = AC.camProj(p, W, H, x, y, 6); if (q && q.v > fr.top && q.v < H) { us.push(q.u); vs.push(q.v); } } if (us.length < 2 || Math.max(...us) - Math.min(...us) < W * 0.3) vs.length -= Math.min(vs.length, us.length); }
+      let sc;
+      if (vs.length) { vs.sort((a, b) => a - b); sc = band(vs[Math.floor(vs.length / 2)]); }
+      else sc = 0.35 - strongest;    // no overpass ahead: fits a picture without a long level band
+      sc -= 0.08 * i;
+      if (!best || sc > best.sc) best = { sc, p };
+    }
+    return best && best.p;
+  },
   // look at the middle of the junction the camera's name gives ("A at B": where roads A and B meet), else the nearest
   xjunc(cs, fr) { return xjuncPose(cs, fr); },
   // look at the middle of the nearest junction (intersection cameras watch the junction, not along one road)
