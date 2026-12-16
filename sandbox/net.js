@@ -471,7 +471,12 @@ function nDrv(S, c) {
   // slow down before a lower limit - but not on the freeway before an exit: drivers leave at speed and slow on the
   // ramp (pre-slowing in the through lane made a slowdown at every exit)
   if (ne && ne.vmax && ne.vmax < vm && e.len - c.s < 60 && S.net.flow?.[e.to] !== 'fork') vm = ne.vmax;
-  return { v0: vm * m(0), T: p.T * m(1), s0: p.s0 * m(2), a: p.a * m(3), b: p.b * m(4),
+  // desired speed vs the posted limit, by road class (US field data, incl. this repo's VDOT detectors: freeway free
+  // flow median ~69-70 mph on 55-65 mph roads, 85th ~78; urban arterials ~limit +2-5 mph). The old v0 = limit x
+  // (1 +- 15%) had free-flow freeway traffic ~10 mph slower than real, with a too-wide spread
+  const fwy = e.cls === 'motorway' || e.cls === 'trunk', art = e.cls === 'primary' || e.cls === 'secondary';
+  const f0 = fwy ? nClamp(1.10 + 0.10 * c.z[0], 0.85, 1.35) : m(0) * (art ? 1.04 : 1);
+  return { v0: vm * f0, T: p.T * m(1), s0: p.s0 * m(2), a: p.a * m(3), b: p.b * m(4),
     tau: nClamp(p.tau * m(5), 0, N_TAU_MAX) };
 }
 
@@ -670,8 +675,11 @@ function mayEnter(S, c, J) {
     if (lv < mine) continue;
     if (k.t < c.claim.t || (k.t === c.claim.t && o.id < c.id)) return false;
   }
-  // don't block the box: need room for my whole car past the box on the exit edge
-  return exitRoom(S, J.node, J.outEdge, c.len, J.outLane);
+  // don't block the box: need room for my whole car past the box on the exit edge. Not at a freeway merge / split
+  // (flow node): there is no box, nothing crosses there, and car-following through the node keeps the spacing. The
+  // stop-short-of-the-node rule made every car in a slow queue halt at the gore, wait for a car length of room and
+  // pull away again - a merge carried ~1300 veh/h/lane where real ones carry ~1900
+  return S.net.flow?.[J.node] ? true : exitRoom(S, J.node, J.outEdge, c.len, J.outLane);
 }
 
 // Gridlock ring: every queue waits for the next block to clear and the last waits for the first, so nobody can ever
@@ -922,7 +930,7 @@ function stepNet(S) {
 //  - safety for both: nobody (me or my new follower) needs more than bsafe to not hit (kinematic, reaction-free
 //    looming reflex handles up to emergency braking, so this can't cause a collision), plus room for the follower's
 //    reaction time
-const LC_LOOK = 200, LC_POLITE = 0.3, LC_THR = 0.3, LC_GAP_T = 0.5;
+const LC_LOOK = 200, LC_POLITE = 0.3, LC_THR = 0.3, LC_GAP_T = 0.5, LC_BIAS = 0.2;
 // how far ahead a driver starts moving over for a lane end / exit that is k lanes away. Real drivers start at the
 // 1-mile / 1/2-mile signs: ~30 s ahead (800 m at freeway speed) for one lane, ~400 m more per extra lane. The old
 // 12 s/lane window left only ~13% of exiting cars in the exit lane at 600 m and packed every move into the last 400 m
@@ -982,6 +990,10 @@ function laneChanges(S) {
           const after = nIdm(FD.F.v, FD.F.v - c.v, FD.gap, fd.v0, fd.T, fd.s0, fd.a, fd.b);
           gain -= LC_POLITE * Math.max(0, before - after);
         }
+        // keep right (asymmetric MOBIL, Treiber & Kesting): on a freeway a driver drifts back toward the curb when it
+        // costs nothing and only moves out for a real gain. Without it every lane carried the same share at the same
+        // speed; real US freeways run the median lane fastest and the curb lanes slower and emptier at low flow
+        if (e.cls === 'motorway' || e.cls === 'trunk') gain += tl < c.lane ? LC_BIAS : -LC_BIAS;
         if (gain < LC_THR) continue;
       }
       // move between queues
