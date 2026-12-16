@@ -78,7 +78,7 @@ document.querySelector('#cam .window-body').insertAdjacentHTML('beforeend', `
     <input type="range" id="twOp" min="0" max="100" value="75" style="flex:1"><span class="note" id="twOpv" style="width:36px">75%</span></div>
   <div class="row" style="margin-top:4px"><label for="twLinesOp">Traffic lines</label>
     <input type="range" id="twLinesOp" min="0" max="100" value="55" style="flex:1"><span class="note" id="twLinesOpv" style="width:36px">55%</span></div>
-  <div class="row" style="margin-top:4px" title="Every camera's picture on the map at full strength, even when unsure (the status line says so instead), with an outline and an arrow for where the open camera points, its heading and why it was chosen. Untick for the old dimming."><input type="checkbox" id="twShowAim" checked><label for="twShowAim">Show aim (full strength, outline and arrow)</label></div>`);
+  <div style="margin-top:4px" title="Every camera's picture on the map at full strength, even when unsure (the status line says so instead), with an outline and an arrow for where the open camera points, its heading and why it was chosen. Untick for the old dimming."><input type="checkbox" id="twShowAim" checked><label for="twShowAim">Show aim (full strength, outline and arrow)</label></div>`);
 $('camV').insertAdjacentHTML('afterend', '<canvas id="twOv" style="position:absolute;pointer-events:none"></canvas>');
 $('camV').parentElement.style.position = 'relative';
 
@@ -382,10 +382,11 @@ function awayFromHand(yaw, s = tw) {
   const off = (a) => { const d = Math.abs(a - yaw) % (2 * Math.PI); return Math.min(d, 2 * Math.PI - d); };
   return H.every((v) => off(v.cam.yaw) > 120 * Math.PI / 180);
 }
+const WIDE_CAP = 113.5 * Math.PI / 180;   // machine aims this wide hit the zoom search's limit (see loadCamModel)
 function viewUntrusted(v, s = tw) {
   if (!v || v.manual || !v.cam) return false;
   if (awayFromHand(v.cam.yaw, s)) return true;
-  if (v.cam.f && v.W && 2 * Math.atan(v.W / 2 / v.cam.f) > 115 * Math.PI / 180) return true;
+  if (v.cam.f && v.W && 2 * Math.atan(v.W / 2 / v.cam.f) >= WIDE_CAP) return true;
   if (v.via === 'weak') return true;
   return !!v.t && !!s.cam && s.cam.lon != null && sunAlt(s.cam.lon, s.cam.lat, v.t) < -4;   // bank re-aims too: night pictures
 }
@@ -398,8 +399,11 @@ function loadCamModel(saved, s = tw) {
   // (a camera whose only views are night/flipped aims keeps them: one of them may be right, and an empty camera
   // falls back to the road guess, which can't tell up the road from down it - I-66 MM 70.6 EB, 2026-12-16)
   let dropped = false;
-  const wide = (v) => !v.manual && v.cam && v.cam.f && v.W && 2 * Math.atan(v.W / 2 / v.cam.f) > 115 * Math.PI / 180;
-  const wideBad = s.views.some((v) => !viewUntrusted(v, s)) ? (v) => viewUntrusted(v, s) : wide;
+  // "too wide" = at the zoom search's widest (115 deg): the fit ran out of range rather than found the view. 60 machine
+  // views sit at 113.5-115 and Justin flagged many of them (I-66 MM 62.5 EB at 194 deg looking SE, Beltway 50.5 SB,
+  // 52.2 NB, Gallows Rd), 2026-12-16. Such views go even when they are a camera's only ones: the road guess is better.
+  const wide = (v) => !v.manual && v.cam && v.cam.f && v.W && 2 * Math.atan(v.W / 2 / v.cam.f) >= WIDE_CAP;
+  const wideBad = s.views.some((v) => !viewUntrusted(v, s)) ? (v) => viewUntrusted(v, s) : (v) => wide(v) || awayFromHand(v.cam && v.cam.yaw, s) && !v.manual;
   if (s.views.some(wideBad)) {
     // the view in use was dropped: no index, so the newest hand view is picked below (not simply the first one:
     // I-66 MM 72.2 EB came back on its Dec 9 hand view at 39 deg instead of the Dec 11 one at 275, 2026-12-16)
@@ -943,12 +947,18 @@ function aimDraw() {
 }
 const GLIDE_MS = 700;   // a new aim slides to its place over this long instead of jumping
 // the ground box + warp numbers for view V (H: picture -> ground), the trim applied; null if the trim cuts it all away
+const PROJ_REACH = 250;   // meters
 function projGeom(s, V, H) {
   const v0 = V.cut;   // pixels above the horizon cut are not ground
   const pts = [[0, v0], [V.W, v0], [V.W, V.H], [0, V.H], [V.W / 2, v0]].map(([u, v]) => applyH(H, u, v)).filter((g) => g.w > 0);
   if (!pts.length) return null;
   const xs = pts.map((g) => g.x), ys = pts.map((g) => g.y);
   let box = [Math.min(...xs) - 2, Math.min(...ys) - 2, Math.max(...xs) + 2, Math.max(...ys) + 2];
+  // never further than PROJ_REACH from the camera: a flat tilt otherwise smears the picture to the horizon across whole
+  // neighbourhoods (I-66 MM 61.6 EB night guess, 2026-12-16). Far off the picture is too blurred to be any use anyway.
+  const cp = V.pose || s.camP || s.estP;
+  if (cp && cp.x != null) box = [Math.max(box[0], cp.x - PROJ_REACH), Math.max(box[1], cp.y - PROJ_REACH), Math.min(box[2], cp.x + PROJ_REACH), Math.min(box[3], cp.y + PROJ_REACH)];
+  if (box[2] - box[0] < 1 || box[3] - box[1] < 1) return null;
   const tr = trimRect(s);   // the user's map-space keep-rectangle cuts the projection: intersect, or drop entirely
   if (tr) {
     box = [Math.max(box[0], tr.x0), Math.max(box[1], tr.y0), Math.min(box[2], tr.x1), Math.min(box[3], tr.y1)];
@@ -982,6 +992,9 @@ function buildProj(s = tw) {   // (re)make camera s's ground picture; the fleet'
   const id = s === tw ? 'twProj' : s.layer;
   const drop = () => { if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); s.proj = null; };
   if (!s.view || !s.fit || (s !== tw && !s.show) || !camOp(s)) return drop();   // Off for this camera: nothing on the map
+  // one picture per camera: the background copy of the camera open in the window never draws (Justin saw two at once on
+  // I-395 MM 6.2 NB and I-66 MM 61.6 EB, 2026-12-16)
+  if (s !== tw && tw.cam && s.cam && tw.cam.name === s.cam.name) return drop();
   const V = s.view, geo = projGeom(s, V, s.fit.H);
   if (!geo) return drop();
   const P0 = s.proj, live = P0 && map.getSource(id) && map.getLayer(id), to = V.pose || null;
@@ -1548,6 +1561,10 @@ async function ptzTick(s = tw) {
     if (v) { v.thumb = thumbPack(th); v.base = P.base; if (Date.now() - (v.t || 0) < 600e3) bankRef(s, v); saveViews(s); }
     return;
   }
+  // after dark the picture check is no use: headlights and glare make a camera that hasn't moved look moved, and a
+  // correct view was held and dimmed all night (I-495 MM 54 SB, 48.6 SB, I-395 MM 6.2 NB, 2026-12-16). So at night
+  // the view stays exactly as it is until daylight; a hold already running is let go.
+  if (dark) { P.moving = 0; P.still = 0; P.ok = 0; if (P.held && !P.lost) { holdView(false, s); say(s, 'Night: keeping this view as it is until daylight (low confidence; the picture check needs light).'); } return; }
   // same view? Checked against the calibration fingerprint, its weather/light versions, and the live picture from
   // under a minute ago: rain, spray, wipers of glare and dusk change a picture slowly, a PTZ move changes it at once.
   const now = Date.now(), fresh = P.recent && now - P.recent.t < 30e3;
