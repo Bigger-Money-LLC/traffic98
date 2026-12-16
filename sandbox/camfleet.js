@@ -84,6 +84,9 @@ function fleetLoad(s) {   // saved calibration -> ground picture (if shown) + pr
   if (saved && saved.cam) {
     const go = () => { if (!FLEET.cams.has(s.i)) return; s.ptz = newPtz(); loadCamModel(saved, s); groundFor(s.cam, s.camP).catch(() => {}); };
     if (s.v.videoWidth) go(); else s.v.addEventListener('loadedmetadata', go, { once: true });
+  } else if (!saved) {   // not lined up yet: shown dimmed at once where its road says it looks (campose.js), until aligned
+    const go = () => { if (FLEET.cams.get(s.i) === s && !s.camP && !s.estP) estimateCam(s, s.v.videoWidth, s.v.videoHeight); };
+    if (s.v.videoWidth) go(); else s.v.addEventListener('loadedmetadata', go, { once: true });
   }
 }
 // Background auto-align: the same road-paint match the camera window runs on open (twinui.js autoChain step 1),
@@ -104,15 +107,20 @@ async function fleetAlign(s) {
     for (const f of frames) for (let i = 0; i < n; i++) u[i] = Math.max(u[i], f.rgba[i]);
     const frC = { ...fr, rgba: u }, D = Math.PI / 180, f0 = fr.W / 2 / Math.tan(22.5 * D);
     const G = await groundFor(c, g);
-    let best = null;
-    for (const h of [10, 15]) {
+    // the headings along its roads first (campose.js); the blind circle only if they don't line up
+    const guided = await aimGuided(G, frC, c, g);
+    let best = guided && guided.r ? guided : null;
+    if (!guided || guided.r.fit < 0.45) for (const h of [10, 15]) {
       if (!alive() || A.proj !== proj0) { s.alignTried = false; return done(''); }   // area changed under it: try again later
       const r = await aimSplit(G, frC, { x: g.x, y: g.y, h, yaw: 0, pitch: Math.atan2(h, 60), f: f0, roll: 0 }, { lock: true, pitchSpan: 15, zoomSpan: 3 });
       if (r.ok && r.r && (!best || r.r.fit > best.r.fit)) best = r;
     }
     if (!alive() || A.proj !== proj0) { s.alignTried = false; return done(''); }
     if (localStorage.getItem('twin:' + c.name)) return done('');   // calibrated meanwhile (window): don't overwrite
-    if (!best || !best.r || best.r.fit < 0.45) return done('could not line up - open it to calibrate');
+    if (!best || !best.r || best.r.fit < 0.45) {   // keep the road-guided aim as a better rough placement if it found some paint
+      if (guided && guided.r.fit >= 0.25 && !s.camP) setEstimate(scaleCam(guided.r.p, 1 / fr.k), Math.round(fr.W / fr.k), Math.round(fr.H / fr.k), s);
+      return done('could not line up - open it to calibrate');
+    }
     const p = scaleCam(best.r.p, 1 / fr.k);
     s.pins = []; s.autoP = p; s.views = []; s.vi = -1; s.ptz = newPtz();
     setCamModel(p, Math.round(fr.W / fr.k), Math.round(fr.H / fr.k), true, s);
@@ -248,6 +256,7 @@ function fleetDeclutter(list) {   // -> the cameras to leave off the map
     let d = Math.hypot(p.x - c.x, p.y - c.y);
     if (camManual(s.cam.name)) d *= 0.5;
     if (s.show) d *= 0.75;
+    if (s.estP) d *= 1.5;   // only placed from the road: a lined-up neighbour wins the spot
     return { s, f, d };
   }).filter(Boolean).sort((a, b) => a.d - b.d);
   for (const r of rank) {
@@ -266,7 +275,7 @@ function fleetTick() {   // once a second: attach a few, govern, keep shown/hidd
     if (sameCam(s)) { s.inWin = true; s.under = false; if (s.show) { s.show = false; buildProj(s); } continue; }   // the window has it
     if (s.inWin) {   // the window just let go: pick up whatever it saved (new calibration, new views)
       s.inWin = false;
-      if (localStorage.getItem('twin:' + s.cam.name) !== s.savedAt) { s.view = null; s.camP = null; fleetLoad(s); }
+      if (localStorage.getItem('twin:' + s.cam.name) !== s.savedAt) { s.view = null; s.fit = null; s.camP = null; s.estP = null; fleetLoad(s); }
     }
     // drive: yours only; Off for this camera: not drawn, so not streamed either
     // a held camera (picture changed, maybe moved) stays drawn, dimmed, until a seen move takes its view away -
@@ -315,10 +324,10 @@ function fleetStat() {
   const all = [...FLEET.cams.values()].filter((s) => s.cam), cal = all.filter((s) => s.camP).length, shown = all.filter((s) => s.show).length;
   const cnt = (k) => all.filter((s) => s.state === k).length, wait = [...FLEET.cams.values()].filter((s) => s.pending).length;
   const lining = FLEET.aligning && FLEET.aligning.cam ? ` Lining up ${FLEET.aligning.cam.name}...` : '';
-  const left = all.filter((s) => !s.camP && /could not/.test(s.msg)).length;
+  const left = all.filter((s) => !s.camP && /could not/.test(s.msg)).length, est = all.filter((s) => s.estP && !s.camP).length;
   el.textContent = !all.length && !wait ? ((AUTO.km ? autoOn() : map.getZoom() >= FLEET.ZOOM) ? '    No live cameras in view.' : '    Zoom in to start the cameras in view.')
     : `    ${all.length} cameras: ${cnt('live')} live, ${cnt('peek')} refreshing, ${cnt('paused')} paused` + (wait ? `, ${wait} starting` : '') +
-      ` (limit ${FLEET.live}, ${Math.round(1000 / FLEET.perf.ema)} fps). ${cal} lined up` + (left ? `, ${left} need you (open to calibrate)` : '') + '.' + lining +
+      ` (limit ${FLEET.live}, ${Math.round(1000 / FLEET.perf.ema)} fps). ${cal} lined up` + (est ? `, ${est} placed from their road (dimmed)` : '') + (left ? `, ${left} need you (open to calibrate)` : '') + '.' + lining +
       (fleetAll() ? `, ${shown} on the map` : '') + (all.some((s) => s.under) ? `, ${all.filter((s) => s.under).length} hidden under a closer one` : '');
 }
 let fleetT = null;

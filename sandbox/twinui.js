@@ -227,7 +227,7 @@ function drawOverlay() {
     const q = camProj(tw.camP, tw.view.W, tw.view.H, L.g[0], L.g[1], 0);
     if (q) { const [qx, qy] = P(q.u, q.v); c.strokeStyle = '#0ff'; c.beginPath(); c.moveTo(qx - 4, qy); c.lineTo(qx + 4, qy); c.moveTo(qx, qy - 4); c.lineTo(qx, qy + 4); c.stroke(); }
   });
-  if (tw.view && tw.view.cut > 0) { c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(0, 0, ov.width, r.oy + tw.view.cut * r.k); }
+  if (tw.view && tw.view.cut > 0 && !tw.estP) { c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(0, 0, ov.width, r.oy + tw.view.cut * r.k); }
   for (const d of tw.dets) {
     const [x, y] = P(d.bx, d.by);
     c.strokeStyle = d.ok ? '#00e5ff' : '#888'; c.strokeRect(x, y, d.bw * r.k, d.bh * r.k);
@@ -313,10 +313,10 @@ function cancelAuto() { tw.run++; tw.autoBusy = false; if (tw.worker) { tw.worke
 
 // camera parameters -> the picture/ground mapping everything else uses (same shape as a fitted homography)
 function setCamModel(p, W, H, save = true, s = tw) {
-  s.camP = p; s.ptz.gaveUp = false;
+  s.camP = p; s.ptz.gaveUp = false; s.estP = null;   // a real calibration replaces the road estimate (campose.js)
   const Hi = camHi(p, W, H), Hm = twInv(Hi);
   s.fit = { H: Hm, Hi, rms: 0, err: [0], model: true };
-  s.view = { Hi, W, H, cut: horizonCut(s.fit, W, H) };
+  s.view = { Hi, W, H, cut: horizonCut(s.fit, W, H), pose: p };
   // last line of defence: a MACHINE aim that puts the camera far from its listed spot is a bug (plane shift, wrong
   // basin), never a real move - show it but don't store it. Hand work (move/adjust/help, manual views) is trusted.
   if (save && s.cam && s.cam.lon != null && !(s.views[s.vi] && s.views[s.vi].manual) && !(s === tw && (tw.move || tw.adj || tw.help || tw.calib))) {
@@ -334,6 +334,24 @@ function setCamModel(p, W, H, save = true, s = tw) {
   }
   if (s === tw) { $('twGo').disabled = !!TW; $('twMove').disabled = false; $('twAdj').disabled = false; buildLines(); if (tw.move) moveDraw(); }
   buildProj(s);
+}
+// ---------- road estimate (campose.js) ----------
+// Before a camera is lined up, put its picture where it most likely looks: listed spot, facing along the road its
+// name lists, typical height / tilt / zoom for that kind of road. Drawn dimmed, never saved and never counted as
+// calibrated (no s.camP), so the twin, live car counts, the PTZ watch and saves all ignore it. A real aim replaces it.
+function setEstimate(p, W, H, s = tw) {
+  const Hi = camHi(p, W, H), Hm = twInv(Hi);
+  if (!Hm) return false;
+  s.estP = p;
+  s.fit = { H: Hm, Hi, rms: 0, err: [0], model: true, est: true };
+  s.view = { Hi, W, H, cut: horizonCut(s.fit, W, H), pose: p };
+  buildProj(s);
+  return true;
+}
+function estimateCam(s, W, H) {   // false when there is no road in reach (or the camera is already lined up)
+  if (s.camP || !s.cam || s.cam.lon == null || !W || !H || !A || !A.net || typeof camPriorPose !== 'function') return false;
+  const p = camPriorPose(s.cam, A.net, toXYp(s.cam.lon, s.cam.lat), W, H);
+  return !!p && setEstimate(p, W, H, s);
 }
 function saveViews(s = tw) {
   if (!s.cam) return;
@@ -608,14 +626,18 @@ async function adjStart() {
   if (tw.cam !== c) return;
   if (tw.camP) { autoMsg('Manual: adjusting the saved calibration.'); return adjOpen(true); }
   const v = $('camV'), W = v.videoWidth || 320, H = v.videoHeight || 240, g = toXYp(c.lon, c.lat);
-  let best = null;
-  for (const e of A.net.list) for (const [x, y] of e.pts) { const d = Math.hypot(x - g.x, y - g.y); if (d > 4 && (!best || d < best.d)) best = { d, x, y }; }
-  const yaw = best ? Math.atan2(best.y - g.y, best.x - g.x) : 0, h = 10;
-  const p = { x: g.x, y: g.y, h, yaw, pitch: Math.atan2(h, 50), roll: 0, f: W / 2 / Math.tan((30 * Math.PI) / 180) };
+  // the road estimate (campose.js) when there is one: along the listed road, height/tilt/zoom for that kind of road
+  let p = tw.estP && tw.view && tw.view.W === W ? { ...tw.estP } : typeof camPriorPose === 'function' ? camPriorPose(c, A.net, g, W, H) : null;
+  if (!p) {
+    let best = null;
+    for (const e of A.net.list) for (const [x, y] of e.pts) { const d = Math.hypot(x - g.x, y - g.y); if (d > 4 && (!best || d < best.d)) best = { d, x, y }; }
+    const yaw = best ? Math.atan2(best.y - g.y, best.x - g.x) : 0, h = 10;
+    p = { x: g.x, y: g.y, h, yaw, pitch: Math.atan2(h, 50), roll: 0, f: W / 2 / Math.tan((30 * Math.PI) / 180) };
+  }
   tw.autoP = null; tw.pairs = []; tw.pins = [];
   setCamModel(p, W, H, false);
   adjOpen(true);
-  autoMsg('Manual: rough start pose (facing the nearest road). Drag Direction first, then Tilt and Zoom, until the lines sit on the paint.');
+  autoMsg('Manual: rough start pose (facing along the road it is listed on). Drag Direction first, then Tilt and Zoom, until the lines sit on the paint.');
 }
 $('twAdj').onclick = adjStart;
 $('twAdjDone').onclick = () => adjOpen(false);
@@ -837,44 +859,90 @@ $('twOp').oninput = () => {
   if (!was !== !v) buildProj(tw);   // turned off / back on: drop or make the map picture
   else if (tw.proj) tw.proj.t = -1;  // redraw the current frame at the new strength (paused video too)
 };
-function buildProj(s = tw) {   // (re)make camera s's ground picture; the fleet's are only shown when s.show
-  const id = s === tw ? 'twProj' : s.layer;
-  if (map.getLayer(id)) map.removeLayer(id);
-  if (map.getSource(id)) map.removeSource(id);
-  s.proj = null;
-  if (!s.view || (s !== tw && !s.show) || !camOp(s)) return;   // Off for this camera: nothing on the map
-  const V = s.view, H = s.fit.H;
-  // ground footprint of the trusted part of the picture, as an axis-aligned box in local meters
+// How strongly a ground picture is drawn: dimmed while a possible PTZ move is checked, and while the camera is only
+// placed from the road it is on (estimate, campose.js) rather than lined up with the paint.
+const projOp = (s) => (s.ptz && s.ptz.held ? 0.35 : s.estP ? 0.55 : 1);
+const GLIDE_MS = 700;   // a new aim slides to its place over this long instead of jumping
+// the ground box + warp numbers for view V (H: picture -> ground), the trim applied; null if the trim cuts it all away
+function projGeom(s, V, H) {
   const v0 = V.cut;   // pixels above the horizon cut are not ground
   const pts = [[0, v0], [V.W, v0], [V.W, V.H], [0, V.H], [V.W / 2, v0]].map(([u, v]) => applyH(H, u, v)).filter((g) => g.w > 0);
+  if (!pts.length) return null;
   const xs = pts.map((g) => g.x), ys = pts.map((g) => g.y);
   let box = [Math.min(...xs) - 2, Math.min(...ys) - 2, Math.max(...xs) + 2, Math.max(...ys) + 2];
   const tr = trimRect(s);   // the user's map-space keep-rectangle cuts the projection: intersect, or drop entirely
   if (tr) {
     box = [Math.max(box[0], tr.x0), Math.max(box[1], tr.y0), Math.min(box[2], tr.x1), Math.min(box[3], tr.y1)];
-    if (box[2] - box[0] < 1 || box[3] - box[1] < 1) {
-      s.proj = null;
-      if (map.getLayer(id)) map.removeLayer(id);
-      if (map.getSource(id)) map.removeSource(id);
-      return;
-    }
+    if (box[2] - box[0] < 1 || box[3] - box[1] < 1) return null;
   }
-  const cv = document.createElement('canvas'), sz = s === tw ? 1024 : 768, ar = (box[2] - box[0]) / (box[3] - box[1]);
-  cv.width = ar >= 1 ? sz : Math.round(sz * ar); cv.height = ar >= 1 ? Math.round(sz / ar) : sz;
   const Hi = V.Hi;   // row-major 3x3 -> GLSL column-major
-  s.proj = { cv, ctx: cv.getContext('2d'), box, Hi: [Hi[0], Hi[3], Hi[6], Hi[1], Hi[4], Hi[7], Hi[2], Hi[5], Hi[8]], img: [V.W, V.H, V.cut], t: -1,
+  return { box, Hi: [Hi[0], Hi[3], Hi[6], Hi[1], Hi[4], Hi[7], Hi[2], Hi[5], Hi[8]], img: [V.W, V.H, V.cut],
     tp: tr ? [].concat(...tr.P.slice(0, 4)) : [0, 0, 0, 0, 0, 0, 0, 0], tn: tr ? 1 : 0 };
-  const ll = (x, y) => osmLonLat(A.proj, x, y);
+}
+const projCorners = (box) => { const ll = (x, y) => osmLonLat(A.proj, x, y); return [ll(box[0], box[3]), ll(box[2], box[3]), ll(box[2], box[1]), ll(box[0], box[1])]; };
+function projApply(s, id, geo) {   // move an existing ground picture in place (no new layer, so no flash)
+  const P = s.proj; Object.assign(P, { box: geo.box, Hi: geo.Hi, img: geo.img, tp: geo.tp, tn: geo.tn, t: -1 });   // t -1: redraw even a paused frame
+  const ar = (geo.box[2] - geo.box[0]) / (geo.box[3] - geo.box[1]), sz = Math.max(P.cv.width, P.cv.height);
+  if (Math.abs(Math.log(ar / (P.cv.width / P.cv.height))) > 0.4) {   // the footprint changed shape a lot: keep the canvas's pixels square-ish
+    P.cv.width = ar >= 1 ? sz : Math.max(16, Math.round(sz * ar)); P.cv.height = ar >= 1 ? Math.max(16, Math.round(sz / ar)) : sz;
+  }
+  const src = map.getSource(id);
+  if (src) { src.setCoordinates(projCorners(geo.box)); if (src.play) src.play(); }   // a frozen (paused) source re-reads the canvas once
+}
+// glide only for machine aims: while the user drags sliders, warp points or a trim, the picture must follow at once
+const projGlideOK = (s) => !(s === tw && (tw.adj || tw.move || tw.calib || tw.trimMode));
+function poseMoved(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y) > 0.3 || Math.abs(a.h - b.h) > 0.3 || Math.abs(Math.log(a.f / b.f)) > 0.01 ||
+    Math.abs(a.pitch - b.pitch) > 0.004 || Math.abs((a.roll || 0) - (b.roll || 0)) > 0.004 || Math.abs(Math.atan2(Math.sin(a.yaw - b.yaw), Math.cos(a.yaw - b.yaw))) > 0.004;
+}
+function poseLerp(a, b, e) {
+  const L = (k) => a[k] + (b[k] - a[k]) * e, dy = Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw));
+  return { x: L('x'), y: L('y'), h: L('h'), pitch: L('pitch'), roll: (a.roll || 0) + ((b.roll || 0) - (a.roll || 0)) * e, yaw: a.yaw + dy * e, f: a.f * Math.pow(b.f / a.f, e) };
+}
+function buildProj(s = tw) {   // (re)make camera s's ground picture; the fleet's are only shown when s.show
+  const id = s === tw ? 'twProj' : s.layer;
+  const drop = () => { if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); s.proj = null; };
+  if (!s.view || !s.fit || (s !== tw && !s.show) || !camOp(s)) return drop();   // Off for this camera: nothing on the map
+  const V = s.view, geo = projGeom(s, V, s.fit.H);
+  if (!geo) return drop();
+  const P0 = s.proj, live = P0 && map.getSource(id) && map.getLayer(id), to = V.pose || null;
+  if (live && P0.W === V.W && P0.H === V.H) {   // already on the map: move it rather than make it again
+    const from = P0.anim ? P0.cur : P0.pose;
+    if (from && to && P0.gen === PLANE_GEN && projGlideOK(s) && poseMoved(from, to)) {
+      P0.anim = { a: from, b: to, t0: performance.now(), end: geo };   // projAnim slides it there, frame by frame
+    } else { P0.anim = null; projApply(s, id, geo); }
+    P0.pose = to; P0.cur = to; P0.gen = PLANE_GEN;
+    try { map.setPaintProperty(id, 'raster-opacity', projOp(s)); } catch (e) {}
+    return;
+  }
+  drop();
+  const box = geo.box, cv = document.createElement('canvas'), sz = s === tw ? 1024 : 768, ar = (box[2] - box[0]) / (box[3] - box[1]);
+  cv.width = ar >= 1 ? sz : Math.round(sz * ar); cv.height = ar >= 1 ? Math.round(sz / ar) : sz;
+  s.proj = { cv, ctx: cv.getContext('2d'), ...geo, t: -1, pose: to, cur: to, gen: PLANE_GEN, W: V.W, H: V.H, anim: null };
   try {
-    map.addSource(id, { type: 'canvas', canvas: cv, animate: true,
-      coordinates: [ll(box[0], box[3]), ll(box[2], box[3]), ll(box[2], box[1]), ll(box[0], box[1])] });
-    map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-fade-duration': 0, 'raster-opacity': s.ptz && s.ptz.held ? 0.35 : 1 } }, 'roads');
+    map.addSource(id, { type: 'canvas', canvas: cv, animate: true, coordinates: projCorners(box) });
+    // fades in rather than popping up; later opacity changes (dim / estimate -> lined up) fade the same way
+    map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-fade-duration': 0, 'raster-opacity': 0, 'raster-opacity-transition': { duration: 500, delay: 0 } } }, 'roads');
+    requestAnimationFrame(() => { try { if (map.getLayer(id)) map.setPaintProperty(id, 'raster-opacity', projOp(s)); } catch (e) {} });
   } catch (e) {
     // style not up yet (page just opened): retry when the map next idles instead of throwing.
     // NOTE: map.isStyleLoaded() must NOT be the gate - it stays false while aerial tiles load or after a pan,
     // which would starve the overlay exactly when cameras are opened.
     if (!buildProj.retry) { buildProj.retry = 1; map.once('idle', () => { buildProj.retry = 0; buildProj(s); }); }
   }
+}
+function projAnim(s) {   // every animation frame: one step of a glide in progress (ease in-out)
+  const P = s.proj, a = P && P.anim;
+  if (!a) return;
+  const id = s === tw ? 'twProj' : s.layer;
+  if (P.gen !== PLANE_GEN || !map.getSource(id)) { P.anim = null; return; }
+  const k = Math.min(1, (performance.now() - a.t0) / GLIDE_MS), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+  if (k >= 1) { P.anim = null; P.cur = a.b; projApply(s, id, a.end); return; }
+  const q = poseLerp(a.a, a.b, e), Hi = camHi(q, P.W, P.H), Hm = twInv(Hi);
+  if (!Hm) return;
+  P.cur = q;
+  const geo = projGeom(s, { Hi, W: P.W, H: P.H, cut: horizonCut({ H: Hm }, P.W, P.H) }, Hm);
+  if (geo) projApply(s, id, geo);
 }
 function drawProj(s, v) {   // warp the current video frame onto s's ground picture (only when there is a new frame)
   const P = s.proj;
@@ -1074,7 +1142,7 @@ async function detectLoop(W) {
   }
 }
 async function startTwin() {
-  if (!tw.view || TW) return;
+  if (!tw.view || tw.estP || TW) return;   // a road estimate is not good enough to put real cars on the road
   // the camera's patch of ground has to be inside the simulated area
   const c = applyH(tw.fit.H, tw.view.W / 2, (tw.view.H + tw.view.cut) / 2), b = A.base.bbox;
   const [lon, lat] = osmLonLat(A.proj, c.x, c.y);
@@ -1093,7 +1161,7 @@ function stopTwin(keep = true) {
   if (!TW) return;
   if (keep && S && TW.S === S) twinStop(TW);   // tracked cars carry on as sim cars
   TW = null; tw.dets = [];
-  $('twGo').textContent = 'Start twin'; $('twGo').disabled = !tw.view;
+  $('twGo').textContent = 'Start twin'; $('twGo').disabled = !tw.view || !!tw.estP;
 }
 // loadArea re-anchors the metric plane to the new bbox's center, but this session's local coords
 // (camera pose, auto pose, warp points, and the fit/overlay built from them) are in the OLD plane.
@@ -1109,6 +1177,9 @@ function twinReanchor(oldProj) {
     const saved = JSON.parse(localStorage.getItem('twin:' + s.cam.name) || 'null');
     if (saved && saved.cam) { s.ptz = newPtz(); loadCamModel(saved, s); s.savedAt = localStorage.getItem('twin:' + s.cam.name); }
   }
+  // road estimates are recomputed in the new plane (they are cheap and stored nowhere)
+  if (typeof FLEET !== 'undefined') for (const s of FLEET.cams.values()) if (s.estP && !s.camP && !s.inWin && s.view) { s.estP = null; s.view = null; s.fit = null; if (!estimateCam(s, s.v.videoWidth, s.v.videoHeight)) buildProj(s); }
+  if (tw.estP && !tw.camP && tw.view) { const V = tw.view; tw.estP = null; tw.view = null; tw.fit = null; if (!estimateCam(tw, V.W, V.H)) buildProj(tw); }
   if (!tw.camP) return;
   const mv = (x, y) => { const g = toXYp(...osmLonLat(oldProj, x, y)); return [g.x, g.y]; };
   let g = mv(tw.camP.x, tw.camP.y); tw.camP.x = g[0]; tw.camP.y = g[1];
@@ -1212,6 +1283,21 @@ async function aimSwings(G, fr, p0, swings) {
   }
   const rs = await Promise.all(jobs), good = rs.filter((r) => r.ok && r.r);
   return good.length ? good.reduce((a, b) => (b.r.cost < a.r.cost ? b : a)) : rs[0];
+}
+// Road-guided first aim (campose.js): search +-20 deg around the headings the roads at the camera suggest (its listed
+// road first, both ways), at that road kind's height/tilt/zoom, before the blind full circle. The blind search's best
+// paint fit is the right heading only ~1 time in 3 (calbench), and the paint alone can't tell which way a road is
+// looked down; the road name narrows it to a few headings that are all plausible.
+async function aimGuided(G, fr, cam, g) {
+  const net = A && A.net, list = net && typeof camPriors === 'function' ? camPriors(cam, net, g).slice(0, 4) : [];
+  const p0 = list.length && camPriorPose(cam, net, g, fr.W, fr.H, 0, list);
+  if (!p0) return null;
+  const D = Math.PI / 180, SPAN = 20, n = Math.max(1, Math.round(POOL.n / list.length)), jobs = [];
+  for (const c of list) for (let k = 0; k < n; k++) jobs.push(ptzCall({ type: 'aim', G, rgba: fr.rgba, W: fr.W, H: fr.H, top: fr.top,
+    p0: { ...p0, yaw: c.yaw + (-SPAN + ((2 * k + 1) * SPAN) / n) * D }, o: { lock: true, yawSpan: Math.ceil(SPAN / n), pitchSpan: 12, zoomSpan: 3 } }));
+  const rs = await Promise.all(jobs), good = rs.filter((r) => r.ok && r.r);
+  if (!good.length) return null;
+  return { ...good.reduce((a, b) => (b.r.cost < a.r.cost ? b : a)), all: good };
 }
 // road paint + curbs from the state aerial photo around the camera (z19 tiles, ~0.23 m/px), kept for this session
 const GROUND = {};
@@ -1334,7 +1420,7 @@ function holdView(on, s = tw) {
 function hideHeld(s = tw) { if (s.view && s.ptz.held) { s.ptz.held.view = s.view; s.view = null; buildProj(s); } }
 function projDim(s) {
   const id = s === tw ? 'twProj' : s.layer;
-  try { if (map.getLayer(id)) map.setPaintProperty(id, 'raster-opacity', s.ptz && s.ptz.held ? 0.35 : 1); } catch (e) {}
+  try { if (map.getLayer(id)) map.setPaintProperty(id, 'raster-opacity', projOp(s)); } catch (e) {}
 }
 // a weather/light version of a view's fingerprint (kept: the newest 3), so rain or dusk is recognised next time
 function addAlt(s, v, th) {
@@ -1643,10 +1729,13 @@ async function autoChain(c) {
   }
   const g = toXYp(c.lon, c.lat);
   if (!A.net.list.some((e) => e.pts.some(([x, y]) => Math.hypot(x - g.x, y - g.y) < LC.R))) { helpOpen(true); return autoMsg('Auto-calibrating: no roads near this camera in OpenStreetMap - nothing to overlay it on.'); }
+  // C1b: put the picture on the map at once where the road says it most likely looks (dimmed until lined up)
+  const vE = $('camV'), est = () => { if (alive() && !tw.camP && !tw.estP && vE.videoWidth) estimateCam(tw, vE.videoWidth, vE.videoHeight); };
+  est(); if (!tw.estP) vE.addEventListener('loadedmetadata', est, { once: true });
   let fr = null;
   for (let k = 0; k < 30 && !fr && alive(); k++) { fr = grabFrame(); if (!fr) await new Promise((ok) => setTimeout(ok, 500)); }
   if (!alive()) return;
-  if (!fr) { helpOpen(true); return autoMsg('Auto-calibrating: the video is not playing, so there is no picture to line up - Help calibrate still works.'); }
+  if (!fr) { helpOpen(true); return autoMsg((tw.estP ? 'Placed from the road it is listed on (dimmed: not lined up). ' : '') + 'The video gives no picture to line up, so it stays rough - Help calibrate or Adjust view... set it by hand.'); }
   // Union of a few frames (brightest ever seen, ~2.5 s): at night one frame only shows paint where the beams
   // happen to be falling, so a single-frame mask is a lucky patch and the aim becomes a lottery. The union covers
   // every lane the beams swept while passing cars stay sparse one-frame blobs the chamfer ignores.
@@ -1661,12 +1750,17 @@ async function autoChain(c) {
   // step 1: road paint from the aerial photo: heading all the way round, tilt and zoom searched, two mast heights
   step(`Auto-calibrating: lining up the road paint from the aerial photo (${POOL.n} threads)...`);
   const D = Math.PI / 180, f0 = fr.W / 2 / Math.tan(22.5 * D);
-  let best = null, all = [];
+  let best = null, all = [], guided = null;
   try {
     delete GROUND[c.name];   // cut the paint around this camera fresh
     const G = await groundFor(c, g);
     if (!alive()) return;
-    for (const h of [10, 15]) {
+    // step 1a: only the headings along the roads at the camera; a good fit there is taken without the blind circle
+    guided = await aimGuided(G, frC, c, g);
+    if (!alive()) return;
+    if (guided) { all.push(...guided.all); best = guided; }
+    if (guided && guided.r.fit < 0.45) step(`Auto-calibrating: the roads' directions did not line up well enough (${Math.round(guided.r.fit * 100)}%) - searching all the way round...`);
+    if (!guided || guided.r.fit < 0.45) for (const h of [10, 15]) {
       const r = await aimSplit(G, frC, { x: g.x, y: g.y, h, yaw: 0, pitch: Math.atan2(h, 60), f: f0, roll: 0 }, { lock: true, pitchSpan: 15, zoomSpan: 3 });
       if (!alive()) return;
       all.push(...(r.all || []));
@@ -1677,7 +1771,7 @@ async function autoChain(c) {
     const p = scaleCam(best.r.p, 1 / fr.k);
     tw.pairs = []; tw.pins = []; tw.autoP = p; tw.views = []; tw.vi = -1; tw.ptz = newPtz();
     if (pg !== PLANE_GEN) return autoMsg('The map area changed while aiming - try again.');
-    setCamModel(p, Math.round(fr.W / fr.k), Math.round(fr.H / fr.k));
+    setCamModel(p, Math.round(fr.W / fr.k), Math.round(fr.H / fr.k));   // glides from the estimate (buildProj)
     const th = thumbOf(fr.rgba, fr.W, fr.H, fr.top);
     pinView(th);
     const list = dirAlts(all.filter((r) => r.r.fit >= 0.3));
@@ -1686,8 +1780,10 @@ async function autoChain(c) {
       `facing the wrong way? Edit > ${tw.alts ? `Try another direction (${list.length - 1} more) or ` : ''}Point where it looks... ` + 'Adjust view... if it still looks off.');
     return;
   }
+  // the paint did not settle it: the road-guided aim, if it found some paint, is still a better rough placement
+  if (pg === PLANE_GEN && guided && guided.r.fit >= 0.25 && !tw.camP && alive()) setEstimate(scaleCam(guided.r.p, 1 / fr.k), Math.round(fr.W / fr.k), Math.round(fr.H / fr.k));
   // step 2: the paint did not agree enough - watch traffic for cars (slower; needs cars in the picture)
-  step('Auto-calibrating: the paint did not agree enough - watching the traffic for cars (up to ~90 s)...');
+  step('Auto-calibrating: the paint did not agree enough - watching the traffic for cars (up to ~90 s)' + (tw.estP ? '; meanwhile it is shown dimmed where the road says it looks' : '') + '...');
   await autoCal();
 }
 
@@ -1695,7 +1791,7 @@ async function autoChain(c) {
 function twinOpenCam(c) {   // called by openCam: load this camera's saved calibration, or ask for help
   cancelAuto(); autoMsg(''); helpOpen(false); pointOpen(false);
   stopTwin(); tw.cam = c; camOpShow(); tw.pairs = []; tw.pend = null; tw.fit = null; tw.view = null; tw.calib = false;
-  tw.camP = tw.autoP = null; tw.pins = []; tw.lines = [];
+  tw.camP = tw.autoP = tw.estP = null; tw.pins = []; tw.lines = [];
   $('twMove').disabled = true; moveOpen(false);
   $('twAdj').disabled = true; adjOpen(false);
   tw.views = []; tw.vi = -1; tw.swings = null; tw.ptz = newPtz(); $('twPtzBox').hidden = true;
@@ -1731,7 +1827,7 @@ function twinOpenCam(c) {   // called by openCam: load this camera's saved calib
   if (tw.pairs.length >= 4) { if (v.videoWidth) refit(); else v.addEventListener('loadedmetadata', refit, { once: true }); }
   else { drawCalPts(); buildProj(); $('twGo').disabled = true; }
 }
-function twinCloseCam() { cancelAuto(); helpOpen(false); moveOpen(false); adjOpen(false); $('twMove').disabled = true; $('twAdj').disabled = true; tw.camP = null; stopTwin(); tw.cam = null; tw.view = null; buildProj(); map.getSource('twPts').setData(FC([])); }
+function twinCloseCam() { cancelAuto(); helpOpen(false); moveOpen(false); adjOpen(false); $('twMove').disabled = true; $('twAdj').disabled = true; tw.camP = tw.estP = null; stopTwin(); tw.cam = null; tw.view = null; buildProj(); map.getSource('twPts').setData(FC([])); }
 $('twCal').onclick = () => {
   tw.calib = !tw.calib; if (tw.calib) { helpOpen(false); moveOpen(false); } $('twCalBox').hidden = !tw.calib;
   if (tw.calib) { $('cam').style.width = '660px'; fitOnScreen($('cam')); stopTwin(); calMsg(); }
@@ -1763,4 +1859,9 @@ const twLayers = () => {
 };
 mapReady.then(twLayers);   // same moment map.html adds its own layers (not 'load', which waits for every aerial tile)
 setInterval(twinStatus, 1000);
-(function loop() { if (tw.cam) { drawProj(tw, $('camV')); drawOverlay(); } if (window.fleetDraw) fleetDraw(); requestAnimationFrame(loop); })();
+(function loop() {
+  if (tw.cam) { projAnim(tw); drawProj(tw, $('camV')); drawOverlay(); }
+  if (window.FLEET) for (const s of FLEET.cams.values()) if (s.proj && s.proj.anim) projAnim(s);
+  if (window.fleetDraw) fleetDraw();
+  requestAnimationFrame(loop);
+})();
