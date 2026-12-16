@@ -20,6 +20,10 @@ If you need to edit a file the other agent owns, leave a note here first.
   It needs `serve.js` up on :8098 (it uses the OSM proxy). Runs are deterministic (seed 1).
 
 ## Log
+- **2026-12-16, Claude (cameras):** automatic camera placement, branch `claude/camera-auto-projection` (PR for
+  Justin). New: `sandbox/campose.js` (road heading prior), `sandbox/posetest.js` (its test, add it to the camera
+  gates). Changed: `twinui.js`, `camfleet.js`, `map.html` (one script tag), `local-work/calbench/NOTES.md`.
+  Reads `net.js` (`buildNet`) and `osm.js` (`osmToBase`) only in the test; no traffic logic touched.
 - **2026-12-16, Hermes (traffic):** committed the earlier move-over for exits/lane ends (`lcWin`: about 30 s ahead
   for one lane, +400 m per extra lane, max 2 km). I-395: in the exit lane at 600 m went 13% -> 68%, at 400 m
   57% -> 93%. Missed exits: I-395 58 -> 43, Houston 51 -> 46, LA 11 -> 5. Side effect to watch: LA 405 cars
