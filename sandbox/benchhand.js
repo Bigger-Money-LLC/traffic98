@@ -56,6 +56,9 @@ function handViews(c) { return (c.views && c.views.length ? c.views : [c]).filte
 function group(name, c, a, g) {
   const hv = handViews(c), yaws = hv.map((v) => comp(v.cam.yaw));
   if (yaws.some((y) => yaws.some((z) => diff(y, z) > 25))) return 'ptz';   // hand views looking different ways: it swings
+  // a mile-marker camera watches the highway; one named "X at Y" watches a junction, even on US-1 or Lee Hwy
+  if (/\bMM\b/i.test(name)) return 'hwy';
+  if (/\bat\b/i.test(name)) return 'int';
   return CP.camClass({ name }, a.net, g) === 'freeway' ? 'hwy' : 'int';
 }
 function cases() {
@@ -94,9 +97,44 @@ function centre(p, W, H) {   // where the middle of the picture lands (capped 40
   return { x: p.x + Math.cos(p.yaw) * 400, y: p.y + Math.sin(p.yaw) * 400, r: 400 };
 }
 
+function oracleK(cs, fr, k) {
+  const cam = { name: cs.name }, L = CP.camPriors(cam, cs.a.net, cs.g).slice(0, k), hy = comp(cs.v.cam.yaw);
+  let best = null;
+  for (let i = 0; i < L.length; i++) { const p = CP.camPriorPose(cam, cs.a.net, cs.g, fr.W, fr.H, i, L); if (p && (!best || diff(comp(p.yaw), hy) < diff(comp(best.yaw), hy))) best = p; }
+  return best;
+}
+function namedK(cs, fr, off, k = 6) {
+  const cam = { name: cs.name }, L = CP.camPriors(cam, cs.a.net, cs.g).slice(0, k), m = cs.name.match(/\b(NB|EB|SB|WB)\b/i);
+  if (!m) return CP.camPriorPose(cam, cs.a.net, cs.g, fr.W, fr.H, 0, L);
+  const want = wrap({ NB: 0, EB: 90, SB: 180, WB: 270 }[m[1].toUpperCase()] + off);
+  let best = null, bi = 0;
+  for (let i = 0; i < L.length; i++) { const p = CP.camPriorPose(cam, cs.a.net, cs.g, fr.W, fr.H, i, L); if (p && (!best || diff(comp(p.yaw), want) < diff(comp(best.yaw), want))) best = p; }
+  return best;
+}
 const METHODS = {
   // what a new camera gets with no picture help: the top road prior, class defaults
   prior(cs, fr) { return CP.camPriorPose({ name: cs.name }, cs.a.net, cs.g, fr.W, fr.H, 0); },
+  // not a method: the best of the road priors, cheating with the hand view (how good a perfect picker could be)
+  oracle4(cs, fr) { return oracleK(cs, fr, 4); },
+  // pick among the road guesses by how well the map's lane lines, drawn from each, sit on the picture's lines
+  pick(cs, fr) {
+    const cam = { name: cs.name }, L = CP.camPriors(cam, cs.a.net, cs.g).slice(0, 6);
+    if (!L.length) return null;
+    const G = CP.cpLaneLines(cs.a.net, cs.g), V = LCm.videoFeatures(fr.rgba, fr.W, fr.H, fr.top), S = LCm.lineSetup(G, V, cs.g.x, cs.g.y), SF = { ...S, ...S.full };
+    let best = null;
+    for (let i = 0; i < L.length; i++) {
+      const p0 = CP.camPriorPose(cam, cs.a.net, cs.g, fr.W, fr.H, i, L); if (!p0) continue;
+      for (const dy of [-10, 0, 10]) for (const dp of [-6, 0, 6]) for (const zk of [0.8, 1, 1.25]) {
+        const p = { ...p0, yaw: p0.yaw + dy * D, pitch: p0.pitch + dp * D, f: p0.f * zk };
+        const c = LCm.lineCost(p, SF, 12) + 0.02 * i; if (!best || c < best.c) best = { c, p };
+      }
+    }
+    return best && best.p;
+  },
+  // the road guess nearest the way the camera's name says (NB / EB / SB / WB), or its opposite
+  named(cs, fr) { return namedK(cs, fr, 0); },
+  namedopp(cs, fr) { return namedK(cs, fr, 180); },
+  oracle8(cs, fr) { return oracleK(cs, fr, 8); },
   // the app's daylight chain when the aerial photo can't be had: guided paint match against the road map's lanes
   guided(cs, fr) {
     const cam = { name: cs.name }, list = CP.camPriors(cam, cs.a.net, cs.g).slice(0, 4);
