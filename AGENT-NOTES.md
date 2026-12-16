@@ -20,6 +20,18 @@ If you need to edit a file the other agent owns, leave a note here first.
   It needs `serve.js` up on :8098 (it uses the OSM proxy). Runs are deterministic (seed 1).
 
 ## Log
+- **2026-12-16, Hermes (traffic):** compared the sim against real detectors (`sens-*.xml`) and HCM numbers with
+  `local-work/_pat.js` (virtual loops: flow, speed, density, headways, lane use, arterial stops; summary with
+  `python _patrep.py <prefix>`) and `local-work/_cap.js` (capacity lab on textbook roads). Three fixes in net.js:
+  1. Freeway merges: no stop-short-of-the-node (`exitRoom`) at flow nodes. A merge was discharging ~1300 veh/h/lane
+     (real ~1900). 2+1->2 merge 1686 -> 3426 veh/h.
+  2. Desired speed: freeway v0 = limit x 1.10 +- 0.10 (was limit +- 15%). Real free flow is ~69-70 mph median.
+     Plain-lane capacity is now 2390 veh/h (HCM 2400 at 70 mph FFS).
+  3. Keep-right bias (asymmetric MOBIL, `LC_BIAS` 0.2) on motorway/trunk.
+  Full demand, 15 min, congested lane-minutes before -> after: I-395 12.3 -> 5.5%, Houston 15.1 -> 0%, LA 43.5 -> 16.1%,
+  I-66 13.6 -> 1.0%. Peak lane flow 1224 -> ~1700 (real peaks 1680-1790). Trips done +5-23%. 0 collisions.
+  Still open: I-395 and LA jam at lane drops (60-66% of freeway time is slow). Check whether those drops are real or
+  OSM artifacts. Arterials run slow too (mean 9-15 km/h, 47-64% of time stopped; real ~25-40 km/h).
 - **2026-12-16, Claude (cameras):** night fixes on the same branch: `linecal.js` (move check is now scene-wide),
   `linecaltest.js`, `twinui.js`, `camfleet.js`, `local-work/calbench/movebench*.{js,py}`. No traffic code.
 - **2026-12-16, Claude (cameras):** automatic camera placement, branch `claude/camera-auto-projection` (PR for
