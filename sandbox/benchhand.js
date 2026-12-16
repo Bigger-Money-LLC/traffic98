@@ -1,0 +1,171 @@
+// benchhand.js - score the automatic camera aim against Justin's hand-set views, offline.
+//   NODE_PATH=<dir with jpeg-js + pngjs> node benchhand.js [--method prior,guided,...] [--only text] [--png dir] [--group hwy|int|ptz]
+// Cases: every hand view that has a saved picture taken when it was set (data/calref) or since (data/handbench, from
+// grabhand.js), and roads around it (data/handbench/osm, else one of the bundled areas). The automatic aim starts
+// from the camera's LISTED spot, as a brand-new camera would, and never sees the hand view.
+// Groups (Justin, 2026-12-16): highway (reads parallel lane lines), intersection (reads crosswalks), PTZ (left alone).
+// Scores per group: heading error, where the picture's centre lands vs the hand view's (m), % within 15 deg / 25 m.
+// --png dir: an overlay per case (frame with the hand view's lanes green and the auto aim's red; map beside it).
+'use strict';
+const fs = require('fs'), path = require('path');
+const N = require('./net.js'), O = require('./osm.js'), CP = require('./campose.js'), LCm = require('./linecal.js'), AC = require('./autocal.js');
+let RR = null; try { RR = require('./roadread.js'); } catch (e) { /* new reader not there yet */ }
+const jpeg = require('jpeg-js'), { PNG } = require('pngjs');
+const argv = process.argv.slice(2), opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
+const LOOSE = argv.includes("--loose");
+const D = Math.PI / 180, DATA = path.join(__dirname, 'data');
+const wrap = (a) => ((a % 360) + 360) % 360, diff = (a, b) => Math.abs(wrap(a - b + 180) - 180);
+const key = (n) => String(n).replace(/[^A-Za-z0-9]+/g, '_').slice(0, 80);
+const comp = (yaw) => wrap(90 - yaw / D);
+
+// ---------- areas (roads) ----------
+const sample = (f) => { const w = {}; new Function('window', fs.readFileSync(path.join(DATA, f), 'utf8'))(w); return w.T98_SAMPLE; };
+const prep = (osm, bbox) => {
+  const base = O.osmToBase(osm, bbox), pr = base.proj;
+  const xings = osm.elements.filter((e) => e.type === 'node' && e.tags && (e.tags.highway === 'crossing' || e.tags.crossing || e.tags.highway === 'traffic_signals'))
+    .map((e) => ({ x: (e.lon - pr.lon0) * pr.kx, y: (e.lat - pr.lat0) * pr.ky, sig: e.tags.highway === 'traffic_signals' }));
+  return { bbox, net: N.buildNet(base), proj: pr, xings };
+};
+const BUNDLED = [];
+function bundled() {
+  if (BUNDLED.length) return BUNDLED;
+  BUNDLED.push(prep(JSON.parse(fs.readFileSync(path.join(DATA, 'rev395.json'), 'utf8')), [38.824, -77.107, 38.878, -77.043]));
+  for (const f of ['arlington.js', 'fairfax.js']) { const s = sample(f); BUNDLED.push(prep(s.osm, s.bbox)); }
+  return BUNDLED;
+}
+const inside = (b, lon, lat, m = 0.003) => lat > b[0] + m && lat < b[2] - m && lon > b[1] + m && lon < b[3] - m;
+const AREA = {};
+function areaFor(name, lon, lat) {
+  if (AREA[name] !== undefined) return AREA[name];
+  const f = path.join(DATA, 'handbench', 'osm', key(name) + '.json');
+  if (fs.existsSync(f)) { const o = JSON.parse(fs.readFileSync(f, 'utf8')); return (AREA[name] = prep(o.osm, o.bbox)); }
+  return (AREA[name] = bundled().find((a) => inside(a.bbox, lon, lat)) || null);
+}
+const toXY = (a, lon, lat) => ({ x: (lon - a.proj.lon0) * a.proj.kx, y: (lat - a.proj.lat0) * a.proj.ky });
+
+// ---------- pictures ----------
+function readImg(f) {
+  const b = fs.readFileSync(f);
+  if (b[0] === 0x89) { const p = PNG.sync.read(b); return { W: p.width, H: p.height, rgba: new Uint8ClampedArray(p.data) }; }
+  const j = jpeg.decode(b, { useTArray: true, formatAsRGBA: true }); return { W: j.width, H: j.height, rgba: new Uint8ClampedArray(j.data) };
+}
+
+// ---------- cases ----------
+const shared = JSON.parse(fs.readFileSync(path.join(DATA, 'shared-calib.json'), 'utf8')).cams;
+function handViews(c) { return (c.views && c.views.length ? c.views : [c]).filter((v) => v.manual && v.cam); }
+function group(name, c, a, g) {
+  const hv = handViews(c), yaws = hv.map((v) => comp(v.cam.yaw));
+  if (yaws.some((y) => yaws.some((z) => diff(y, z) > 25))) return 'ptz';   // hand views looking different ways: it swings
+  return CP.camClass({ name }, a.net, g) === 'freeway' ? 'hwy' : 'int';
+}
+function cases() {
+  const out = [], byKey = {};
+  for (const n of Object.keys(shared)) byKey[key(n)] = n;
+  const add = (name, file, slot, t) => {
+    const c = shared[name]; if (!c) return;
+    const hv = handViews(c); if (!hv.length) return;
+    // the hand view in force when the picture was taken: the one set closest before it (else the nearest)
+    const v = hv.filter((x) => (x.t || 0) <= t + 6e5).sort((p, q) => (q.t || 0) - (p.t || 0))[0] || hv[0];
+    const at = c.at || [v.cam.lon, v.cam.lat], a = areaFor(name, at[0], at[1]);
+    if (!a) return;
+    const g = toXY(a, at[0], at[1]);
+    out.push({ name, file, slot, t, v, a, g, grp: group(name, c, a, g) });
+  };
+  const cr = path.join(DATA, 'calref');
+  if (fs.existsSync(cr)) for (const f of fs.readdirSync(cr)) {
+    const [k, rest] = [f.slice(0, f.lastIndexOf('__')), f.slice(f.lastIndexOf('__') + 2)], t = +rest.split('_')[0], n = byKey[k];
+    if (!n) continue;
+    const vs = handViews(shared[n]); if (!LOOSE && !vs.some((x) => Math.abs((x.t || 0) - t) < 6e5)) continue;   // a reference of a machine view: skip (--loose keeps it for fixed cameras)
+    add(n, path.join(cr, f), /night/.test(f) ? 'night' : 'day', t);
+  }
+  const hi = path.join(DATA, 'handbench', 'index.json');
+  if (fs.existsSync(hi)) for (const [n, e] of Object.entries(JSON.parse(fs.readFileSync(hi, 'utf8')))) for (const x of e.files || []) add(n, path.join(DATA, 'handbench', x.f), x.slot, x.t);
+  return out;
+}
+
+// ---------- poses ----------
+function handPose(cs, W) {   // the hand view as a camera in this area's plane, at this picture's size
+  const c = cs.v.cam, k = W / (cs.v.W || W), g = toXY(cs.a, c.lon, c.lat);
+  return { x: g.x, y: g.y, h: c.h, yaw: c.yaw, pitch: c.pitch, f: c.f * k, roll: c.roll || 0 };
+}
+function centre(p, W, H) {   // where the middle of the picture lands (capped 400 m along the heading above the horizon)
+  const r = LCm.camRay(p, W, H, W / 2, H / 2);
+  if (r && r.r < 400) return r;
+  return { x: p.x + Math.cos(p.yaw) * 400, y: p.y + Math.sin(p.yaw) * 400, r: 400 };
+}
+
+const METHODS = {
+  // what a new camera gets with no picture help: the top road prior, class defaults
+  prior(cs, fr) { return CP.camPriorPose({ name: cs.name }, cs.a.net, cs.g, fr.W, fr.H, 0); },
+  // the app's daylight chain when the aerial photo can't be had: guided paint match against the road map's lanes
+  guided(cs, fr) {
+    const cam = { name: cs.name }, list = CP.camPriors(cam, cs.a.net, cs.g).slice(0, 4);
+    const p0 = list.length && CP.camPriorPose(cam, cs.a.net, cs.g, fr.W, fr.H, 0, list);
+    if (!p0) return null;
+    const G = CP.cpLaneLines(cs.a.net, cs.g), V = LCm.videoFeatures(fr.rgba, fr.W, fr.H, fr.top);
+    let best = null;
+    for (const c of list) for (let k = 0; k < 2; k++) {
+      const r = LCm.lineCalibrate(G, V, { ...p0, yaw: c.yaw + (-20 + (2 * k + 1) * 10) * D }, { lock: true, yawSpan: 10, pitchSpan: 12, zoomSpan: 1.6 });
+      if (r && (!best || r.cost < best.cost)) best = r;
+    }
+    return best && best.p;
+  },
+};
+if (RR) Object.assign(METHODS, RR.methods(METHODS, { CP, LCm, AC, D }));
+
+// ---------- overlay ----------
+function overlay(file, cs, fr, hp, ap) {
+  const MW = 240, W = fr.W + MW, H = Math.max(fr.H, 240), png = new PNG({ width: W, height: H });
+  png.data.fill(30);
+  for (let y = 0; y < fr.H; y++) for (let x = 0; x < fr.W; x++) { const i = (y * fr.W + x) * 4, o = (y * W + x) * 4; for (let k = 0; k < 3; k++) png.data[o + k] = fr.rgba[i + k] * 0.7; png.data[o + 3] = 255; }
+  for (let i = 3; i < png.data.length; i += 4) png.data[i] = 255;
+  const put = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; png.data[o] = c[0]; png.data[o + 1] = c[1]; png.data[o + 2] = c[2]; };
+  const L = CP.cpLaneLines(cs.a.net, cs.g, 200);
+  for (const [p, col] of [[hp, [60, 255, 60]], [ap, [255, 60, 60]]]) if (p) for (const [gx, gy] of L) {
+    const q = AC.camProj(p, fr.W, fr.H, gx, gy, 0); if (q && q.u >= 0 && q.u < fr.W && q.v >= 0 && q.v < fr.H) put(q.u, q.v, col);
+  }
+  // map: 1 px = 1 m around the listed spot, north up
+  const ox = fr.W + MW / 2, oy = H / 2, M = (x, y) => [ox + (x - cs.g.x), oy - (y - cs.g.y)];
+  for (const e of cs.a.net.list) for (let i = 0; i + 1 < e.pts.length; i++) {
+    const [a, b] = [M(...e.pts[i]), M(...e.pts[i + 1])], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]));
+    for (let s = 0; s <= n; s++) { const x = a[0] + ((b[0] - a[0]) * s) / (n || 1); if (x >= fr.W) put(x, a[1] + ((b[1] - a[1]) * s) / (n || 1), [110, 110, 110]); }
+  }
+  for (const [p, col] of [[hp, [60, 255, 60]], [ap, [255, 60, 60]]]) if (p) {
+    const c = centre(p, fr.W, fr.H), [a0, a1] = M(p.x, p.y), [b0, b1] = M(c.x, c.y), n = Math.ceil(Math.hypot(b0 - a0, b1 - a1));
+    for (let s = 0; s <= n; s++) { const x = a0 + ((b0 - a0) * s) / (n || 1); if (x >= fr.W) put(x, a1 + ((b1 - a1) * s) / (n || 1), col); }
+    for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) put(b0 + dx, b1 + dy, col);
+  }
+  fs.writeFileSync(file, PNG.sync.write(png));
+}
+
+// ---------- run ----------
+const methods = opt('--method', 'prior,guided').split(','), only = opt('--only', ''), pngDir = opt('--png', ''), gsel = opt('--group', '');
+if (pngDir) fs.mkdirSync(pngDir, { recursive: true });
+const rows = [];
+for (const cs of cases()) {
+  if (only && !cs.name.includes(only)) continue;
+  if (gsel && cs.grp !== gsel) continue;
+  const fr = readImg(cs.file); fr.top = LCm.bannerTop(fr.rgba, fr.W, fr.H);
+  const hp = handPose(cs, fr.W), hc = centre(hp, fr.W, fr.H), row = { name: cs.name, grp: cs.grp, slot: cs.slot, r: {} };
+  for (const m of methods) {
+    const t0 = Date.now(); let p = null;
+    try { p = METHODS[m](cs, fr); } catch (e) { console.error(m, cs.name, e.message); }
+    if (!p) { row.r[m] = null; continue; }
+    const c = centre(p, fr.W, fr.H);
+    row.r[m] = { dh: diff(comp(p.yaw), comp(hp.yaw)), dc: Math.hypot(c.x - hc.x, c.y - hc.y), ms: Date.now() - t0, p };
+    if (pngDir && m === methods[methods.length - 1]) overlay(path.join(pngDir, `${cs.grp}_${key(cs.name)}_${cs.slot}_${m}.png`), cs, fr, hp, p);
+  }
+  rows.push(row);
+  console.log(`${cs.grp.padEnd(3)} ${cs.slot.padEnd(5)} ${cs.name.slice(0, 34).padEnd(34)} ` + methods.map((m) => { const r = row.r[m]; return `${m}: ${r ? `${String(Math.round(r.dh)).padStart(3)}deg ${String(Math.round(r.dc)).padStart(4)}m` : '   -        '}`; }).join('  '));
+}
+console.log('\nscore: % within 15 deg | % within 25 m (centre) | median heading err | median centre err   (n = cases)');
+for (const gname of ['hwy', 'int', 'ptz']) for (const slot of ['day', 'night', 'all']) {
+  const rs = rows.filter((r) => r.grp === gname && (slot === 'all' || r.slot === slot));
+  if (!rs.length) continue;
+  const line = methods.map((m) => {
+    const v = rs.map((r) => r.r[m]), ok = v.filter(Boolean), med = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
+    return `${m}: ${String(Math.round((100 * ok.filter((x) => x.dh <= 15).length) / rs.length)).padStart(3)}% ${String(Math.round((100 * ok.filter((x) => x.dc <= 25).length) / rs.length)).padStart(3)}% ${String(Math.round(med(ok.map((x) => x.dh)))).padStart(3)}deg ${String(Math.round(med(ok.map((x) => x.dc)))).padStart(4)}m`;
+  }).join('   ');
+  console.log(`${gname.padEnd(3)} ${slot.padEnd(5)} n${String(rs.length).padStart(3)}  ${line}`);
+}
+if (opt('--json')) fs.writeFileSync(opt('--json'), JSON.stringify(rows.map((r) => ({ ...r, r: Object.fromEntries(Object.entries(r.r).map(([k, v]) => [k, v && { dh: v.dh, dc: v.dc }])) }))));
