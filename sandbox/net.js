@@ -308,13 +308,25 @@ function laneRange(net, i, o) {
     // weave: roads merge and split again within a few car lengths (OSM puts the merge point at the end of the gore;
     // the real ramp runs alongside and drivers cross over before it). Lane-changing across 2-3 lanes in 25 m is
     // impossible, so every lane may take either branch there - otherwise half the cars missed their exit
-    if (net.flow?.[net.edges[i].to] === 'fork' && net.flow[net.edges[i].from] === 'merge' && net.edges[i].len < WEAVE_LEN)
+    if (net.flow?.[net.edges[i].to] === 'fork' && weaveBack(net, i))
       r = [0, nlOf(net, i) - 1, r[2]];
     m.set(key, r);
   }
   return r;
 }
 const WEAVE_LEN = 120;   // m, merge->split piece shorter than this is a free weave
+// does edge i end a short weave: a merge within WEAVE_LEN behind it, across plain one-in-one-out nodes (OSM often
+// splits the piece where a lane is added)
+function weaveBack(net, i) {
+  let len = net.edges[i].len, n = net.edges[i].from;
+  while (len < WEAVE_LEN) {
+    if (net.flow?.[n] === 'merge') return true;
+    const ins = net.ins[n];
+    if (!ins || ins.length !== 1 || net.outs[n].length !== 1 || net.junctions.has(n)) return false;
+    len += net.edges[ins[0]].len; n = net.edges[ins[0]].from;
+  }
+  return false;
+}
 const FORK_ANG = 0.6;
 function sideOf(net, node, h, eid, out) {   // + = left of heading h, for a point ~40 m along edge eid from the node
   const e = net.edges[eid], q = edgePoint(e, out ? Math.min(40, e.len) : Math.max(0, e.len - 40)), N0 = net.nodes[node];
@@ -936,6 +948,10 @@ function laneChanges(S) {
     let moved = false, blockF = null, blockL = false, uu = 0;
     for (const tl of tries) {
       if (tl < 0 || tl >= n) continue;
+      // never move over for a far lane end into a lane that ends SOONER (an exit right ahead, needing the lane I'm
+      // in, followed by a split on the ramp that wants the other side: cars spawned in the exit lane moved away
+      // from it to "prepare" for the ramp split and missed the exit itself)
+      if (end) { const E2 = laneEnd(S, c, tl, end.dist); if (E2 && E2.dist < end.dist - 1) continue; }
       const arr = S.on[laneKey(eid, tl)] || [];
       let i = 0;
       while (i < arr.length && arr[i].s >= c.s) i++;
