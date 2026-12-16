@@ -1456,6 +1456,15 @@ $('twPickOn').onchange = () => {
   else if (tw.cam && !camManual(tw.cam.name)) pickStart(tw.cam);
 };
 const PK = { run: 0, list: null, cam: null, g: null };
+// Justin's pole marks (Dec 16): the pole base he clicked on the aerial photo for ~70 cameras. Starting the panel there
+// puts it close after a turn and a second click on 58% of his hand views, against 37% from the feed's listed spot
+// (calbench data/handbench/results/after-the-pick-pole-spot.txt). Used by this panel only.
+let POLES = null;
+async function polesLoad() {
+  if (POLES) return POLES;
+  try { POLES = typeof fetch === 'function' ? ((await fetch('data/pole-marks.json').then((r) => (r.ok ? r.json() : {}))).cams || {}) : {}; } catch (e) { POLES = {}; }
+  return POLES;
+}
 function pickClose() {
   PK.run++; const was = tw.pick; tw.pick = false; PK.list = null;
   if (!was) return;   // panel never opened (the setting is off): touch nothing
@@ -1515,7 +1524,8 @@ async function pickStart(c, asked = false) {
   for (let k = 0; k < 30 && !fr && alive(); k++) { fr = grabFrame(); if (!fr) await new Promise((ok) => setTimeout(ok, 500)); }
   if (!alive()) return;
   if (!tw.camP && !tw.estP && vE.videoWidth) estimateCam(tw, vE.videoWidth, vE.videoHeight);
-  const g = toXYp(c.lon, c.lat), L = camPriors(c, A.net, g).slice(0, 4);
+  const pole = (await polesLoad())[c.name]; if (!alive()) return;
+  const g = pole ? toXYp(pole[0], pole[1]) : toXYp(c.lon, c.lat), L = camPriors(c, A.net, g).slice(0, 4);
   if (!fr || !L.length) {
     pickClose();
     autoMsg(!L.length ? 'No roads close enough to suggest a direction - Point where it looks... sets it by hand.' : 'The video gives no picture to preview - Point where it looks... sets it by hand.');
@@ -1523,7 +1533,7 @@ async function pickStart(c, asked = false) {
   }
   PK.list = L; PK.cam = c; PK.g = g;
   const roads = pickRoads({ x: g.x, y: g.y });
-  $('twPickMsg').textContent = 'Which one lines up with the picture? Click it. Hover to see its direction on the map.';
+  $('twPickMsg').textContent = (pole ? 'Starting from your pole mark. ' : '') + 'Which one lines up with the picture? Click it. Hover to see its direction on the map.';
   L.forEach((q, i) => {
     const p = camPriorPose(c, A.net, g, fr.W, fr.H, i, L); if (!p) return;
     const box = document.createElement('div'); box.style.cursor = 'pointer';
