@@ -82,7 +82,7 @@ function cases() {
     add(n, path.join(cr, f), /night/.test(f) ? 'night' : 'day', t);
   }
   const hi = path.join(DATA, 'handbench', 'index.json');
-  if (fs.existsSync(hi)) for (const [n, e] of Object.entries(JSON.parse(fs.readFileSync(hi, 'utf8')))) for (const x of e.files || []) add(n, path.join(DATA, 'handbench', x.f), x.slot, x.t);
+  if (fs.existsSync(hi) && !argv.includes('--calref')) for (const [n, e] of Object.entries(JSON.parse(fs.readFileSync(hi, 'utf8')))) for (const x of e.files || []) add(n, path.join(DATA, 'handbench', x.f), x.slot, x.t);
   return out;
 }
 
@@ -116,6 +116,14 @@ const METHODS = {
   prior(cs, fr) { return CP.camPriorPose({ name: cs.name }, cs.a.net, cs.g, fr.W, fr.H, 0); },
   // not a method: the best of the road priors, cheating with the hand view (how good a perfect picker could be)
   oracle4(cs, fr) { return oracleK(cs, fr, 4); },
+  // look at the middle of the nearest junction (intersection cameras watch the junction, not along one road)
+  junc(cs, fr) {
+    const cam = { name: cs.name }, p0 = CP.camPriorPose(cam, cs.a.net, cs.g, fr.W, fr.H, 0); if (!p0) return null;
+    const net = cs.a.net; let best = null;
+    for (const id of net.junctions || []) { const n = net.nodes[id]; if (!n) continue; const d = Math.hypot(n.x - cs.g.x, n.y - cs.g.y); if (d > 8 && d < 90 && (!best || d < best.d)) best = { d, n }; }
+    if (!best) return p0;
+    return { ...p0, yaw: Math.atan2(best.n.y - cs.g.y, best.n.x - cs.g.x), pitch: Math.atan2(p0.h, best.d) };
+  },
   // pick among the road guesses by how well the map's lane lines, drawn from each, sit on the picture's lines
   pick(cs, fr) {
     const cam = { name: cs.name }, L = CP.camPriors(cam, cs.a.net, cs.g).slice(0, 6);
