@@ -289,6 +289,7 @@
 <script src="twin.js"></script>
 <script src="autocal.js"></script>
 <script src="linecal.js"></script>
+<script src="campose.js"></script>
 <script src="data/arlington.js"></script>
 <script>
 'use strict';
@@ -1128,7 +1129,7 @@ function drawLegend() {
 }
 
 // ---------- loop ----------
-let lastT = 0, roadT = 0;
+let lastT = 0, roadT = 0, carsT = 0;
 function frame(now) {
   const dtw = Math.min(0.1, (now - lastT) / 1000 || 0);
   lastT = now;
@@ -1144,7 +1145,9 @@ function frame(now) {
       if (i < n) S.carry = 0;   // fell behind: drop the backlog
       S.rate = 0.9 * (S.rate ?? simSpeed) + 0.1 * (dtw > 0 ? (i * S.p.dt) / dtw : simSpeed);
     }
-    drawCars();
+    // drive mode: cars 8 times a second, not every frame. Each redraw makes the map recheck its tiles for every layer;
+    // at 60 a second that was ~380 MB of garbage a second, and a phone tab died of it mid-drive
+    if (!(window.DRIVE && DRIVE.on) || now - carsT > 125) { carsT = now; drawCars(); }
     if (now - roadT > 1000) { roadT = now; drawRoads(); drawStatus(); if (S.t - lastDiag > 5) { lastDiag = S.t; drawDiag(); } }
   }
   requestAnimationFrame(frame);

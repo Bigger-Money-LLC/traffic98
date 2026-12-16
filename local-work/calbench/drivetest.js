@@ -31,11 +31,28 @@ const ev = async (expr) => { const r = await send('Runtime.evaluate', { expressi
     return o; };
   await send('Emulation.setGeolocationOverride', at(), sid);
   await send('Page.navigate', { url: 'http://localhost:8098/map.html' }, sid); await sleep(6000);
-  await ev(`localStorage.setItem('t98:driveOk','1'); localStorage.setItem('t98:driveCam','1'); DRIVE.camAuto=true; driveToggle(); 1`);
+  await ev(`localStorage.setItem('t98:driveOk','1'); localStorage.setItem('t98:driveCam','1'); DRIVE.camAuto=true; driveToggle(); window.__r=0; map.on('render',()=>__r++); 1`);
+  // PROF=<s>: sample JS allocations for that long once driving, print the top allocating functions
+  if (process.env.PROF) setTimeout(async () => {
+    await send('HeapProfiler.enable', {}, sid); await send('HeapProfiler.startSampling', { samplingInterval: 65536, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true }, sid);
+    await sleep(+process.env.PROF * 1000);
+    const { profile } = await send('HeapProfiler.stopSampling', {}, sid), agg = {};
+    const walk = (n) => { const f = n.callFrame, k = (f.functionName || '(anon)') + ' ' + f.url.split('/').pop() + ':' + (f.lineNumber + 1);
+      agg[k] = (agg[k] || 0) + n.selfSize; (n.children || []).forEach(walk); };
+    walk(profile.head); const tot = Object.values(agg).reduce((a, b) => a + b, 0);
+    console.log('ALLOC total MB', (tot / 1e6).toFixed(0), 'in', process.env.PROF, 's');
+    Object.entries(agg).sort((a, b) => b[1] - a[1]).slice(0, 15).forEach(([k, v]) => console.log('  ALLOC', (v / 1e6).toFixed(1).padStart(7), 'MB', k));
+  }, 60000);
+  // WHO=1: at 60 s, count what asks the map to redraw for 5 s (stack frames outside maplibre)
+  if (process.env.WHO) setTimeout(async () => {
+    await ev(`window.__who={}; const o=map.triggerRepaint.bind(map); map.triggerRepaint=function(){const st=(new Error().stack||'').split('\\n').slice(2).filter(l=>!/maplibre/.test(l)).slice(0,2).map(l=>l.trim().replace(/https?:\\/\\/[^/]+\\//,'')).join(' < ')||'(maplibre internal)';__who[st]=(__who[st]||0)+1;return o();}; setTimeout(()=>{map.triggerRepaint=o},5000); 1`);
+    await sleep(5500);
+    const w = await ev('JSON.stringify(__who)'); Object.entries(JSON.parse(w)).sort((a, b) => b[1] - a[1]).slice(0, 10).forEach(([k, v]) => console.log('  WHO', v, k.slice(0, 200)));
+  }, 60000);
   let last = '';
   for (t = 0; t <= SECS; t += 2) {
     await send('Emulation.setGeolocationOverride', at(), sid).catch(() => {}); await sleep(2000);
-    const s = await ev(`JSON.stringify({cam:$('cam').hidden?'-':$('camT').textContent.replace('Camera - ',''), s:$('camS').textContent.slice(0,70), vw:$('camV').videoWidth, heap:Math.round((performance.memory||{}).usedJSHeapSize/1e6), head:DRIVE.fix&&DRIVE.fix.head!=null?Math.round(DRIVE.fix.head):null, v:DRIVE.fix&&+DRIVE.fix.v.toFixed(1), brg:Math.round(map.getBearing()), z:+map.getZoom().toFixed(1), area:A&&A.base?A.base.bbox.map(x=>x.toFixed(3)).join(','):'-', vids:document.querySelectorAll('video').length})`).catch((e) => 'EVAL FAIL ' + e.message);
+    const s = await ev(`JSON.stringify({cam:$('cam').hidden?'-':$('camT').textContent.replace('Camera - ',''), s:$('camS').textContent.slice(0,70), vw:$('camV').videoWidth, heap:Math.round((performance.memory||{}).usedJSHeapSize/1e6), head:DRIVE.fix&&DRIVE.fix.head!=null?Math.round(DRIVE.fix.head):null, v:DRIVE.fix&&+DRIVE.fix.v.toFixed(1), brg:Math.round(map.getBearing()), z:+map.getZoom().toFixed(1), area:A&&A.base?A.base.bbox.map(x=>x.toFixed(3)).join(','):'-', vids:document.querySelectorAll('video').length, ort:!!window.ort, fps:(()=>{const r=__r;__r=0;return r/2})(), srcs:Object.keys(map.style.sourceCaches||map.style.tileManagers||{}).length, canv:Object.values(map.style.sourceCaches||map.style.tileManagers||{}).filter(c=>(c._source||c.getSource()).type==='canvas').length, easing:map.isEasing(), cvs:document.querySelectorAll('canvas').length})`).catch((e) => 'EVAL FAIL ' + e.message);
     if (s !== last || t % 30 === 0) console.log(String(t).padStart(4), s); last = s;
     while (errs.length) console.log('  !!', errs.shift());
   }
