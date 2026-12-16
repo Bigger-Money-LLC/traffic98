@@ -91,6 +91,10 @@ function fuseBlockAdd(S, edgeId, sMid, nClosed) {
   const len = Math.min(FUSE.BLOCK_LEN, e.len - box(e.from) - box(e.to) - 10);
   if (len < 20) return [];
   const front = Math.min(e.len - box(e.to) - 5, Math.max(box(e.from) + 5 + len, sMid + len / 2));
+  // a car already inside the closed stretch would sit overlapping the blocker forever (and hold its lane shut behind
+  // it): it is taken off the road, as if it had got past before the closure was set up
+  const inside = S.cars.filter((c) => !c.blk && c.route[c.ri] === edgeId && c.lane < nClosed && c.s > front - len - 2 && c.s - c.len < front + 2);
+  if (inside.length) { const g = new Set(inside); S.cars = S.cars.filter((c) => !g.has(c)); }
   const out = [];
   for (let l = 0; l < nClosed; l++) {
     const c = addCar(S, [edgeId], 0, front, 0, false);

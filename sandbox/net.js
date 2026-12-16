@@ -291,11 +291,49 @@ function turnAngle(net, i, o) {
   return m[o];
 }
 
+// Actuated control for ESTIMATED signals. A fixed 90 s plan gave the side street its 32 s even with nobody there
+// and capped the main road at 48 s, so any busy main road slowly backed up at every light. Most real signals off a
+// downtown grid run on loops/cameras instead: rest on green, serve the other phase only when a car is waiting
+// (call), keep the green while cars keep arriving (a gap of ACT_GAP s ends it), never past that phase's green
+// from the estimated plan (max green). Timing set by the user or read from a camera stays fixed-time.
+const ACT_MIN_G = 6, ACT_GAP = 2.5, ACT_STOPBAR = 12, ACT_CALL = 40;
+const actuated = (sg) => sg.estimated && !sg.fromCam;
+// distance from the stop line to the nearest car coming down approach eid (looks one road back on short pieces)
+function approachGap(S, eid, back = 0, depth = 0) {
+  const e = S.net.edges[eid];
+  let best = Infinity;
+  for (let l = 0; l < (e.nl || 1); l++) {
+    const q = S.on[laneKey(eid, l)];
+    if (!q) continue;
+    for (const c of q) { if (c.blk) continue; const d = back + e.len - c.s; best = Math.min(best, d - c.v * ACT_GAP); break; }
+  }
+  if (best === Infinity && depth < 2 && back + e.len < ACT_CALL) for (const u of S.net.ins[e.from] || []) best = Math.min(best, approachGap(S, u, back + e.len, depth + 1));
+  return best;   // <= ACT_STOPBAR: on the detector or due there within ACT_GAP s
+}
+function actuate(S) {
+  const dt = S.p.dt, sigs = S.net.signals;
+  S.sigSt ||= {};
+  for (const node in sigs) {
+    const sg = sigs[node];
+    if (!actuated(sg)) { delete S.sigSt[node]; continue; }
+    const st = (S.sigSt[node] ||= { k: 0, m: 'G', t: 0 });
+    st.t += dt;
+    if (st.m === 'Y') { if (st.t >= SIG_Y) { st.m = 'AR'; st.t = 0; } continue; }
+    if (st.m === 'AR') { if (st.t >= SIG_AR) { st.m = 'G'; st.k = 1 - st.k; st.t = 0; } continue; }
+    if (st.t < ACT_MIN_G) continue;
+    const near = (k, lim) => { for (const ie in sg.phaseOf) if (sg.phaseOf[ie] === k && approachGap(S, ie) <= lim) return true; return false; };
+    if (!near(1 - st.k, ACT_CALL)) continue;   // nobody waiting the other way: rest on green
+    if (st.t >= sg.g[st.k] || !near(st.k, ACT_STOPBAR)) { st.m = 'Y'; st.t = 0; }
+  }
+}
+
 // 'G' | 'Y' | 'R' for an approach, or null if the junction has no signal
 function signalState(S, node, inEdge) {
   const sg = S.net.signals[node];
   if (!sg || sg.phaseOf[inEdge] === undefined) return null;
   const ph = sg.phaseOf[inEdge];
+  const st = S.sigSt && actuated(sg) && S.sigSt[node];
+  if (st) return st.m === 'AR' || st.k !== ph ? 'R' : st.m;
   let t = (((S.t + sg.offset) % sg.cycle) + sg.cycle) % sg.cycle;
   for (let k = 0; k < 2; k++) {
     if (t < sg.g[k]) return k === ph ? 'G' : 'R';
@@ -824,6 +862,7 @@ const camFresh = (S, c) => !!c.ext || (c.freedAt !== undefined && S.t - c.freedA
 function stepNet(S) {
   const p = S.p, dt = p.dt, net = S.net;
   const roots = [];
+  actuate(S);
   // junction -> cars holding a claim on it; a claim made this step is appended, a stale entry fails k.node below
   S.claimAt = {};
   const index = (c) => (S.claimAt[c.claim.node] ||= []).push(c);
@@ -976,7 +1015,14 @@ function stepNet(S) {
       const nIn = nlOf(net, from), nOut = nlOf(net, to);
       if (nOut > nIn && c.lane === nIn - 1 && !net.junctions.has(net.edges[from].to)) {
         const keep = c.lane;
-        const room = (l) => { const a = S.on[laneKey(to, l)], T = a && a[a.length - 1]; return !T || T === c || T.s - T.len > c.s + 2 + c.v; };
+        // room ahead in lane l, also past the end of this road: OSM tapers can be ~7 m long, and the queue on the next
+        // piece (its last car's rear still on this one) was missed - the car drifted in and hit it at speed
+        const room = (l) => {
+          const a = S.on[laneKey(to, l)], T = a && a[a.length - 1];
+          if (T && T !== c) return T.s - T.len > c.s + 2 + c.v;
+          const A = aheadInLane(S, c, l, net.edges[to].len - c.s);
+          return !A || A.gap > 2 + c.v + 1.5 * Math.max(0, c.v - A.L.v);
+        };
         for (let l = keep; l < nOut; l++) { if (l > keep && !room(l)) break; c.lane = l; if (!laneEnd(S, c, l, LC_LOOK)) break; c.lane = keep; }
       }
       // weave: OSM often draws an on-ramp merge and the next exit fork only 20-50 m apart on one widened road, where
@@ -1067,8 +1113,14 @@ function laneChanges(S) {
     if (end && end.dist > lcWin(c, end.l < end.lo ? end.lo - end.l : end.l - end.hi)) end = null;
     // not inside the box ahead; a forced merge may still happen while waiting right at the stop line
     if (e.len - c.s < (toBox ? toBox + (end ? -0.5 : 0.2) : 0.5)) continue;
+    // a closed lane (parked blocker) ahead in my lane on this road: go around it in a lane beside, even one that can't
+    // make my turn — the lane-end logic brings me back in once I'm past it (real drivers do this; without it the queue
+    // behind a closure waited for good when its turn needed the closed lane)
+    const LB = netLeaderOf(S, c), blkd = !!(LB && LB.L.blk && edgeOf(LB.L) === eid && LB.gap < 150);
+    if (blkd) end = null;
     let tries;
-    if (end) tries = [c.lane + (end.l < end.lo ? 1 : -1)];
+    if (blkd) tries = [c.lane + 1, c.lane - 1];
+    else if (end) tries = [c.lane + (end.l < end.lo ? 1 : -1)];
     else if ((S.k + c.id) % 10 === 0 && S.t - c.lcT > 4) tries = [c.lane + 1, c.lane - 1];
     else continue;
     const d = nDrv(S, c), W = end ? lcWin(c, end.l < end.lo ? end.lo - end.l : end.l - end.hi) : LC_LOOK;
@@ -1085,9 +1137,10 @@ function laneChanges(S) {
       const LD = i > 0 ? { L: arr[i - 1], gap: arr[i - 1].s - arr[i - 1].len - c.s } : aheadInLane(S, c, tl, e.len - c.s);
       const FD = i < arr.length ? { F: arr[i], gap: c.s - c.len - arr[i].s } : behindInLane(S, eid, tl, c.s - c.len);
       if (LD && LD.L === c) continue;
+      if (LD && LD.L.blk) continue;   // never move in right behind a closed lane
       // urgency 0..1 as the end nears; stopped at the end, the wait relaxes it further
-      const u = end ? nClamp(1 - end.dist / W, 0, 1) : 0;
-      const bsafe = end ? 2 + 3 * u + (c.v < 0.5 ? 1 : 0) : 2;
+      const u = end ? nClamp(1 - end.dist / W, 0, 1) : blkd ? nClamp(1 - LB.gap / 150, 0, 1) : 0;
+      const bsafe = end || blkd ? 2 + 3 * u + (c.v < 0.5 ? 1 : 0) : 2;
       uu = u;
       const need = (vb, va, g) => (vb > va ? (vb * vb - va * va) / (2 * Math.max(g - 1, 0.05)) : 0);
       if (LD && (LD.gap < 1 || need(c.v, LD.L.v, LD.gap) > bsafe)) { if (LD.gap < 1 && edgeOf(LD.L) === eid) blockL = true; continue; }
@@ -1096,7 +1149,7 @@ function laneChanges(S) {
         const fd = nDrv(S, FD.F);
         if (nIdm(FD.F.v, FD.F.v - c.v, FD.gap, fd.v0, fd.T, fd.s0, fd.a, fd.b) < -bsafe) { blockF = FD.F; continue; }
       }
-      if (!end) {   // discretionary: worth it, and not into a lane that can't make my route
+      if (!end && !blkd) {   // discretionary: worth it, and not into a lane that can't make my route
         if (laneEnd(S, c, tl, lcWin(c, 2))) continue;
         const accIn = (L) => (L ? nIdm(c.v, c.v - L.L.v, L.gap, d.v0, d.T, d.s0, d.a, d.b) : d.a * (1 - Math.pow(c.v / d.v0, 4)));
         let gain = accIn(LD) - accIn(netLeaderOf(S, c));
@@ -1125,7 +1178,7 @@ function laneChanges(S) {
     }
     // mandatory change failed: ask the car beside/behind me in the target lane to let me in (all drivers yield, at
     // most comfortable braking), and once the end is close, drop back behind a car that sits alongside me
-    if (end && !moved) {
+    if ((end || blkd) && !moved) {
       // (only a car behind me can be asked, so two cars swapping lanes can never wait on each other)
       if (blockF && !blockF.ext && edgeOf(blockF) === eid) { blockF.yieldTo = c; blockF.yieldT = S.t; }
       if (blockL && uu > 0.4) c.dropT = S.t;
