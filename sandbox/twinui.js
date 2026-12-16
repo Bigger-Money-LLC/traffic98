@@ -372,8 +372,18 @@ function saveViews(s = tw) {
 // a machine view that must never be brought back by a picture match or kept over others (2026-12-16, I-66 MM 72.9 WB):
 // wider than 115 deg (a paint-score artifact), a weak fit, or aimed at night (headlights; its night fingerprint then
 // matches every night picture better than the hand view's daylight one, so it would win at night and flip the camera)
+// a machine aim turned more than 120 deg from every hand view of this camera: on a straight road the paint can't
+// tell looking up the road from looking down it, so these are almost always 180 deg flips (9 of the 33 saved machine
+// aims were; only 6 of 128 cameras have hand views that far apart). Hand views only: never compared to other guesses.
+function awayFromHand(yaw, s = tw) {
+  const H = (s.views || []).filter((v) => v && v.manual && v.cam && v.cam.yaw != null);
+  if (!H.length || yaw == null) return false;
+  const off = (a) => { const d = Math.abs(a - yaw) % (2 * Math.PI); return Math.min(d, 2 * Math.PI - d); };
+  return H.every((v) => off(v.cam.yaw) > 120 * Math.PI / 180);
+}
 function viewUntrusted(v, s = tw) {
   if (!v || v.manual || !v.cam) return false;
+  if (awayFromHand(v.cam.yaw, s)) return true;
   if (v.cam.f && v.W && 2 * Math.atan(v.W / 2 / v.cam.f) > 115 * Math.PI / 180) return true;
   if (v.via === 'weak') return true;
   return !!v.t && !!s.cam && s.cam.lon != null && sunAlt(s.cam.lon, s.cam.lat, v.t) < -4;   // bank re-aims too: night pictures
@@ -1575,6 +1585,14 @@ async function reAim(fr, th, s = tw) {
   //    and zooms, so matching the new picture to a reference picture gives the new aim to a few hundredths of a degree
   const rb = await relocFromBank(s, fr);
   if (s.cam !== cam0) return;
+  const flip = (q) => {   // a re-aim pointing away from all of this camera's hand views: not saved, nothing changes
+    if (!awayFromHand(q.yaw, s)) return false;
+    P.lost = true;
+    if (!s.view && P.held && P.held.view) { s.view = P.held.view; buildProj(s); }   // last good stays, dimmed
+    say(s, 'The camera moved, but the new aim pointed the opposite way from your hand-set views, so it was not used. Keeping the last good calibration (dimmed); Adjust view... to set this view by hand.');
+    return true;
+  };
+  if (rb && flip(scaleCam(rb.r.p, 1 / fr.k))) return;
   if (rb) {
     const q = scaleCam(rb.r.p, 1 / fr.k), from = rb.v;
     P.prev = s.vi; s.vi = -1; s.pins = []; s.autoP = q;
@@ -1608,6 +1626,7 @@ async function reAim(fr, th, s = tw) {
   if (s.cam !== cam) return;
   if (!res.ok || !res.r) return fail(res.error || 'no answer');
   const r = res.r, q = scaleCam(r.p, 1 / fr.k);
+  if (flip(q)) return;
   if (r.fit < 0.35 && !win) {   // background (no one watching): a weak guess is never saved over the user's views
     P.lost = true;   // ptzTick now only watches for the picture to match a saved view again (cheap, no re-aims)
     // the best fit along its roads stays on the map, dimmed and unsaved, rather than no picture at all (2026-12-16)
