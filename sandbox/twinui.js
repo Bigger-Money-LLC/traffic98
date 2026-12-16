@@ -341,10 +341,19 @@ function setCamModel(p, W, H, save = true, s = tw) {
 // Before a camera is lined up, put its picture where it most likely looks: listed spot, facing along the road its
 // name lists, typical height / tilt / zoom for that kind of road. Drawn dimmed, never saved and never counted as
 // calibrated (no s.camP), so the twin, live car counts, the PTZ watch and saves all ignore it. A real aim replaces it.
-function setEstimate(p, W, H, s = tw) {
+function setEstimate(p, W, H, s = tw, yawOnly = false) {
   // a guess is always level: a night paint search tilts it sideways on headlight streaks, and the picture comes out
   // lopsided (Braddock Rd at Ox Rd, heading right but sprawled over the houses to one side, 2026-12-16)
   p = { ...p, roll: 0 };
+  // yawOnly (night or a weak paint fit): only the heading is taken from the paint; height, tilt and zoom are the
+  // typical ones from Justin's hand-set views for this kind of road (campose.js DEF: the picture's middle about 25 m
+  // out for a street camera, 60 m for a highway one). The paint score at night pulled the tilt flat and the zoom
+  // wide, so street-corner guesses reached 200-300 m where his marks were 20-50 m out (Braddock Rd at Roberts Rd,
+  // at Sideburn Rd, RT-617 at Alban Rd, Boudinot Dr, US-29 at West Ox Rd), 2026-12-16.
+  if (yawOnly && s.cam && typeof CAMPOSE !== 'undefined' && typeof camClass === 'function' && A && A.net) {
+    const d = CAMPOSE.DEF[camClass(s.cam, A.net, toXYp(s.cam.lon, s.cam.lat))], R = Math.PI / 180;
+    if (d) p = { ...p, h: d.h, pitch: d.pitch * R, f: W / 2 / Math.tan((d.fov / 2) * R) };
+  }
   const Hi = camHi(p, W, H), Hm = twInv(Hi);
   if (!Hm) return false;
   s.estP = p;
@@ -1960,7 +1969,7 @@ async function autoChain(c) {
   } catch (err) { if (alive()) step('Auto-calibrating: the aerial photo would not load (' + err.message + '); watching traffic instead.'); }
   best = alongRoad(best, all, tw); if (guided && guided.r && acrossRoad(guided.r.p.yaw, tw)) guided = null;   // never across its highway
   if (night) {
-    if (pg === PLANE_GEN && guided && guided.r.fit >= 0.45 && !tw.camP) setEstimate(scaleCam(guided.r.p, 1 / fr.k), Math.round(fr.W / fr.k), Math.round(fr.H / fr.k));
+    if (pg === PLANE_GEN && guided && guided.r.fit >= 0.45 && !tw.camP) setEstimate(scaleCam(guided.r.p, 1 / fr.k), Math.round(fr.W / fr.k), Math.round(fr.H / fr.k), tw, true);
     return autoMsg('It is dark, so the road paint can\'t be trusted: shown dimmed ' + (guided && guided.r.fit >= 0.45 ? 'where the paint best fits its road' : 'where its road says it looks') +
       ', nothing saved. It lines itself up when you open it in daylight. Wrong? Point where it looks... below, then one click on the map.');
   }
@@ -1978,7 +1987,7 @@ async function autoChain(c) {
     return;
   }
   // the paint did not settle it: the road-guided aim, if it found some paint, is still a better rough placement
-  if (pg === PLANE_GEN && guided && guided.r.fit >= 0.25 && !tw.camP && alive()) setEstimate(scaleCam(guided.r.p, 1 / fr.k), Math.round(fr.W / fr.k), Math.round(fr.H / fr.k));
+  if (pg === PLANE_GEN && guided && guided.r.fit >= 0.25 && !tw.camP && alive()) setEstimate(scaleCam(guided.r.p, 1 / fr.k), Math.round(fr.W / fr.k), Math.round(fr.H / fr.k), tw, true);
   // step 2: the paint did not agree enough - watch traffic for cars (slower; needs cars in the picture)
   step('Auto-calibrating: the paint did not agree enough - watching the traffic for cars (up to ~90 s)' + (tw.estP ? '; meanwhile it is shown dimmed where the road says it looks' : '') + '...');
   await autoCal();
