@@ -77,7 +77,8 @@ document.querySelector('#cam .window-body').insertAdjacentHTML('beforeend', `
   <div class="row" style="margin-top:4px"><label for="twOp" title="For this camera only (saved per camera). All the way left = Off: this camera is not drawn on the map, not lined up in the background and not used to steer live traffic - for cameras in tunnels and the like.">Video on map</label>
     <input type="range" id="twOp" min="0" max="100" value="75" style="flex:1"><span class="note" id="twOpv" style="width:36px">75%</span></div>
   <div class="row" style="margin-top:4px"><label for="twLinesOp">Traffic lines</label>
-    <input type="range" id="twLinesOp" min="0" max="100" value="55" style="flex:1"><span class="note" id="twLinesOpv" style="width:36px">55%</span></div>`);
+    <input type="range" id="twLinesOp" min="0" max="100" value="55" style="flex:1"><span class="note" id="twLinesOpv" style="width:36px">55%</span></div>
+  <div class="row" style="margin-top:4px"><label title="Draws this camera's picture on the map at full strength even when it is dimmed as unsure, with its outline and an arrow for where it points, and says its heading and why it was chosen."><input type="checkbox" id="twShowAim"> Show aim (full strength, outline and arrow)</label></div>`);
 $('camV').insertAdjacentHTML('afterend', '<canvas id="twOv" style="position:absolute;pointer-events:none"></canvas>');
 $('camV').parentElement.style.position = 'relative';
 
@@ -394,7 +395,10 @@ function loadCamModel(saved, s = tw) {
   s.views = saved.views && saved.views.length ? saved.views : [{ cam: saved.cam, auto: saved.auto, pins: saved.pins, W: saved.W, H: saved.H, manual: saved.manual }];
   // machine re-aims wider than 115 deg are paint-score artifacts (briefly allowed by cb75a12): drop them; hand views stay
   // and machine aims made at night or left weak: dropped too, as long as a trustworthy view remains (2026-12-16)
-  const wideBad = (v) => viewUntrusted(v, s);
+  // (a camera whose only views are night/flipped aims keeps them: one of them may be right, and an empty camera
+  // falls back to the road guess, which can't tell up the road from down it - I-66 MM 70.6 EB, 2026-12-16)
+  const wide = (v) => !v.manual && v.cam && v.cam.f && v.W && 2 * Math.atan(v.W / 2 / v.cam.f) > 115 * Math.PI / 180;
+  const wideBad = s.views.some((v) => !viewUntrusted(v, s)) ? (v) => viewUntrusted(v, s) : wide;
   if (s.views.some(wideBad)) {
     if (s.views.some((v) => !wideBad(v))) { const cur = s.views[saved.vi | 0]; s.views = s.views.filter((v) => !wideBad(v)); saved.vi = Math.max(0, s.views.indexOf(cur)); }
     else { s.views = [{ ...s.views[0], cam: null, auto: null, thumb: null, refs: null }]; saved.vi = 0; }   // nothing trustworthy left: uncalibrated
@@ -876,6 +880,8 @@ function warpGL() {
 // per-camera "Video on map" (0-100, saved per camera; 0 = Off: not drawn, not auto-aligned, not used by live traffic)
 const camOp = (s) => { if (!s || !s.cam) return 75; const v = localStorage.getItem('camOp:' + s.cam.name); return v === null ? 75 : +v; };
 const camOff = (s) => camOp(s) === 0;
+$('twShowAim').checked = localStorage.getItem('twin:showAim') === '1';
+$('twShowAim').onchange = () => { localStorage.setItem('twin:showAim', $('twShowAim').checked ? '1' : '0'); aimDraw.key = null; projDim(tw); lockLine(); };
 function camOpShow() { const v = camOp(tw); $('twOp').value = v; $('twOpv').textContent = v ? v + '%' : 'Off'; }
 $('twOp').oninput = () => {
   if (!tw.cam) return;
@@ -887,7 +893,50 @@ $('twOp').oninput = () => {
 };
 // How strongly a ground picture is drawn: dimmed while a possible PTZ move is checked, and while the camera is only
 // placed from the road it is on (estimate, campose.js) rather than lined up with the paint.
-const projOp = (s) => (s.ptz && s.ptz.held ? 0.35 : s.estP ? 0.55 : 1);
+const projOp = (s) => (s === tw && aimShown() ? 1 : s.ptz && s.ptz.held ? 0.35 : s.estP ? 0.55 : 1);
+// "Show aim": the open camera's picture at full strength however unsure, with its outline, a heading arrow and,
+// in the status line, its heading in degrees and why that aim is the one in use (2026-12-16, asked for by Justin)
+const aimShown = () => { const b = $('twShowAim'); return !!(b && b.checked); };
+function aimPose(s = tw) { const V = s.view || (s.ptz && s.ptz.held && s.ptz.held.view); return (V && V.pose) || s.camP || s.estP || null; }
+function aimWhy(s = tw) {
+  const v = s.camP ? s.views[s.vi] : null, P = s.ptz || {};
+  if (P.lost) return 'a re-aim was refused or unsure; last good view kept';
+  if (P.held) return 'picture changed, checking for a move; last aim kept';
+  if (s.estP && !s.camP) return 'road guess from the map (no saved view)';
+  if (!v) return 'not lined up';
+  if (v.manual) return 'your hand-set view';
+  const how = v.via === 'bank' ? 're-aimed from a saved picture' : v.via === 'paint' ? 'fitted to the road paint' : v.via === 'weak' ? 'weak paint fit' : 'auto calibrated';
+  return how + (viewUntrusted(v, s) ? ' (doubtful: made at night, too wide or facing away from your views)' : '');
+}
+function aimDraw() {
+  const src = map.getSource && map.getSource('twAim'); if (!src) return;
+  const p = aimShown() && tw.cam && A ? aimPose(tw) : null, V = tw.view || (tw.ptz && tw.ptz.held && tw.ptz.held.view);
+  const key = p ? [p.x, p.y, p.yaw, p.pitch, p.f, V && V.W].map((n) => (n || 0).toFixed(3)).join() : '';
+  if (aimDraw.key === key) return; aimDraw.key = key;
+  if (!p) { src.setData(FC([])); return; }
+  const LL = (x, y) => osmLonLat(A.proj, x, y), R = 180, f = [];
+  const W = (V && V.W) || 2 * p.f, H = (V && V.H) || 0.75 * W, cut = V && V.cut != null ? V.cut : 0;
+  const Hm = V ? twInv(camHi(p, W, H)) : null;
+  if (Hm) {   // footprint: the picture's edge below the horizon, out to R meters at most
+    const ring = [], edge = [];
+    for (let i = 0; i <= 12; i++) edge.push([(W * i) / 12, H]);
+    for (let i = 0; i <= 12; i++) edge.push([W, H - ((H - cut - 1) * i) / 12]);
+    for (let i = 0; i <= 12; i++) edge.push([W - (W * i) / 12, cut + 1]);
+    for (let i = 0; i <= 12; i++) edge.push([0, cut + 1 + ((H - cut - 1) * i) / 12]);
+    for (const [u, v] of edge) {
+      const g = applyH(Hm, u, v); let dx = g.x - p.x, dy = g.y - p.y;
+      if (!(g.w > 0) || !isFinite(dx)) continue;
+      const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; }
+      ring.push(LL(p.x + dx, p.y + dy));
+    }
+    if (ring.length > 2) { ring.push(ring[0]); f.push({ type: 'Feature', properties: { k: 'out' }, geometry: { type: 'LineString', coordinates: ring } }); }
+  }
+  const c = Math.cos(p.yaw), sn = Math.sin(p.yaw), L = 70, tip = [p.x + c * L, p.y + sn * L];
+  const head = (a) => LL(tip[0] - 14 * Math.cos(p.yaw + a), tip[1] - 14 * Math.sin(p.yaw + a));
+  f.push({ type: 'Feature', properties: { k: 'arrow' }, geometry: { type: 'LineString', coordinates: [LL(p.x, p.y), LL(...tip)] } });
+  f.push({ type: 'Feature', properties: { k: 'arrow' }, geometry: { type: 'LineString', coordinates: [head(0.45), LL(...tip), head(-0.45)] } });
+  src.setData(FC(f));
+}
 const GLIDE_MS = 700;   // a new aim slides to its place over this long instead of jumping
 // the ground box + warp numbers for view V (H: picture -> ground), the trim applied; null if the trim cuts it all away
 function projGeom(s, V, H) {
@@ -1555,8 +1604,9 @@ async function ptzTick(s = tw) {
 }
 function knownView(th, skip = -1, s = tw) {   // best-matching saved view of this camera, or -1
   let bi = -1, bs = -1;
+  const sure = s.views.some((v) => v && v.cam && !viewUntrusted(v, s));   // only skip the doubtful ones when there's a sure one
   s.views.forEach((v, i) => {
-    if (!v.thumb || i === skip || viewUntrusted(v, s)) return;
+    if (!v.thumb || i === skip || (sure && viewUntrusted(v, s))) return;
     const c = viewCheck(thumbUnpack(v.thumb), (v.alts || []).map(thumbUnpack), v.base || 1, th);
     if (!c.moved && c.same > bs) { bs = c.same; bi = i; }
   });
@@ -1667,6 +1717,12 @@ function lockLine() {
   else if (v && v.via === 'paint') m = 'Aim: fitted to the road paint after a camera move - Adjust view... if it looks off.';
   else if (v && v.via === 'weak') m = 'Aim: needs you - the road paint only partly lines up. Adjust view... to set it.';
   else if (v) m = 'Aim: auto calibrated.';
+  if (aimShown() && tw.cam) {
+    const p = aimPose(tw);
+    if (p) { const b = ((90 - (p.yaw * 180) / Math.PI) % 360 + 360) % 360, nm = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(b / 45) % 8];
+      m = (m ? m + ' ' : '') + `Heading ${Math.round(b)}° (${nm}): ${aimWhy(tw)}.`; }
+  }
+  aimDraw();
   if (el.textContent !== m) { el.textContent = m; el.hidden = !m; }
 }
 
@@ -1929,6 +1985,9 @@ const twLayers = () => {
   map.addLayer({ id: 'twTrimH', type: 'circle', source: 'twTrim', filter: ['==', ['geometry-type'], 'Point'],
     paint: { 'circle-radius': ['match', ['get', 'k'], 'rot', 7, 6], 'circle-color': ['match', ['get', 'k'], 'rot', '#ffd400', '#ffffff'],
       'circle-stroke-color': '#00a5b8', 'circle-stroke-width': 2 } });
+  map.addSource('twAim', { type: 'geojson', data: FC([]) });   // "Show aim": footprint outline + heading arrow
+  map.addLayer({ id: 'twAim', type: 'line', source: 'twAim',
+    paint: { 'line-color': ['match', ['get', 'k'], 'arrow', '#ff2d2d', '#ffe600'], 'line-width': ['match', ['get', 'k'], 'arrow', 4, 2.5], 'line-opacity': 0.95 } });
   map.addSource('twMoveRay', { type: 'geojson', data: FC([]) });   // where the camera looks while "Move on map..." is on
   map.addLayer({ id: 'twMoveRay', type: 'line', source: 'twMoveRay',
     paint: { 'line-color': '#ff00ff', 'line-width': 2.5, 'line-dasharray': [3, 2], 'line-opacity': 0.9 } });
