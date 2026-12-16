@@ -943,7 +943,9 @@ $('twOp').oninput = () => {
 };
 // How strongly a ground picture is drawn: dimmed while a possible PTZ move is checked, and while the camera is only
 // placed from the road it is on (estimate, campose.js) rather than lined up with the paint.
-const projOp = (s) => (aimShown() ? 1 : s.ptz && s.ptz.held ? 0.35 : s.estP ? 0.55 : 1);   // Show aim (default on): never dimmed
+// The camera open in the window is never dimmed: Justin lines cameras up by hand against it, and a faded picture made
+// that impossible (2026-12-16). Only the background cameras on the map dim.
+const projOp = (s) => (s === tw || aimShown() ? 1 : s.ptz && s.ptz.held ? 0.35 : s.estP ? 0.55 : 1);   // Show aim (default on): never dimmed
 // "Show aim": the open camera's picture at full strength however unsure, with its outline, a heading arrow and,
 // in the status line, its heading in degrees and why that aim is the one in use (2026-12-16, asked for by Justin)
 const aimShown = () => { const b = $('twShowAim'); return !!(b && b.checked); };
@@ -1589,7 +1591,8 @@ function holdView(on, s = tw) {
     if (was.twin && s.view) startTwin();
   }
 }
-function hideHeld(s = tw) { if (s.view && s.ptz.held) { s.ptz.held.view = s.view; s.view = null; buildProj(s); } }
+function hideHeld(s = tw) { if (s === tw) return; if (s.view && s.ptz.held) {   // the open camera stays on the map (see projOp)
+   s.ptz.held.view = s.view; s.view = null; buildProj(s); } }
 function projDim(s) {
   const id = s === tw ? 'twProj' : s.layer;
   try { if (map.getLayer(id)) map.setPaintProperty(id, 'raster-opacity', projOp(s)); } catch (e) {}
@@ -1610,7 +1613,7 @@ function viewCheck(ref, alts, base, th, recent) {
 }
 async function ptzTick(s = tw) {
   const P = s.ptz;
-  if (!s.cam || !s.camP || P.busy || P.gaveUp || s.autoBusy || (s === tw && (tw.calib || tw.adj || tw.move)) || document.hidden) return;
+  if (!s.cam || !s.camP || P.busy || P.gaveUp || s.autoBusy || (s === tw && (tw.calib || tw.adj || tw.move || tw.point || (tw.help && tw.help.mode))) || document.hidden) return;
   const fr = grabFrame(s); if (!fr) return;
   const th = thumbOf(fr.rgba, fr.W, fr.H, fr.top), dark = lowLight(s.cam, fr);
   if (!P.ref) {
@@ -1645,7 +1648,7 @@ async function ptzTick(s = tw) {
   if (!P.held) {   // three readings in a row (a bus filling the picture is one, a car's headlights sweeping past two)
     if (++P.moving < 3) return;
     holdView(true, s); P.last = th; P.still = 0; P.ok = 0; P.pan = !fresh; P.heldT = now;
-    say(s, 'The picture changed - checking whether the camera moved (overlay dimmed meanwhile)...');
+    say(s, 'The picture changed - checking whether the camera moved' + (s === tw ? '...' : ' (overlay dimmed meanwhile)...'));
     return;
   }
   if (P.lost) {   // parked on a view we couldn't place: come back as soon as the picture matches a saved view
@@ -1800,7 +1803,7 @@ function lockLine() {
   const el = $('twLock'); if (!el) return;
   const v = tw.cam && tw.camP ? tw.views[tw.vi] : null, P = tw.ptz || {};
   let m = '';
-  if (tw.cam && tw.camP && P.held) m = tw.view ? 'Aim: the picture changed - checking whether the camera moved' + (aimShown() ? '.' : ' (overlay dimmed).') : 'Aim: the camera moved - overlay paused while it is re-aimed.';
+  if (tw.cam && tw.camP && P.held) m = 'Aim: the picture changed - checking whether the camera moved (picture kept on the map, so you can line it up by hand).';
   else if (v && v.manual) m = 'Aim: set by hand.';
   else if (v && v.via === 'bank') m = 'Aim: re-aimed from a saved picture of this camera (checked to a fraction of a degree).';
   else if (v && v.via === 'paint') m = 'Aim: fitted to the road paint after a camera move - Adjust view... if it looks off.';
