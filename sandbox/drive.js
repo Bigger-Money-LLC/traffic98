@@ -119,22 +119,38 @@ if (typeof window !== 'undefined') {
     map.once('moveend', () => { DRIVE.easing = false; });
   }
 
+  // Standing still, a phone's fix wanders 5-30 m (more between buildings). Read as driving, that drift turned the map to
+  // a random heading every few seconds and kept moving the area ahead, so the sim reloaded over and over until the
+  // phone tab ran out of memory. Stopped = keep the last heading and leave the map where it is.
+  const STOP_V = 1.5;   // m/s (~3 mph): below this the phone's own speed means stopped
   function onFix(p) {
-    const c = p.coords, prev = DRIVE.fix;
-    let head = c.heading != null && !isNaN(c.heading) && (c.speed || 0) > 2 ? c.heading : null;
-    // some phones give no heading: take it from where we were 15+ m ago (one 1-s GPS step is under 15 m below ~34 mph)
+    const c = p.coords, prev = DRIVE.fix, now = p.timestamp;
+    const spd = c.speed != null && !isNaN(c.speed) && c.speed >= 0 ? c.speed : null;   // some phones send -1 / NaN
+    const stopped = spd !== null && spd < STOP_V;
+    let head = spd !== null && spd > 2 && c.heading != null && !isNaN(c.heading) ? c.heading : null;
+    // some phones give no heading: take it from where we were 15+ m ago (one 1-s GPS step is under 15 m below ~34 mph),
+    // and from further than the fix's own error (2x accuracy), or drift alone makes a heading
     const an = DRIVE.anchor, moved = an ? geoDist(an.lon, an.lat, c.longitude, c.latitude) : 0;
-    if (head === null && an && moved > 15) head = geoBearing(an.lon, an.lat, c.longitude, c.latitude);
-    if (!an || moved > 15) DRIVE.anchor = { lon: c.longitude, lat: c.latitude, t: p.timestamp };
-    if (head === null && prev && moved <= 15 && (an && (p.timestamp - an.t) < 6000)) head = prev.head;   // keep the last one while still rolling
-    let v = c.speed;
-    if (v == null && an && moved > 15) v = moved / Math.max(0.5, (p.timestamp - an.t) / 1000);
-    else if (v == null && prev) v = an && (p.timestamp - an.t) < 6000 ? prev.v : 0;
-    DRIVE.fix = { lon: c.longitude, lat: c.latitude, head, v: v || 0, acc: c.accuracy, t: p.timestamp };
-    const m = marker().setLngLat([c.longitude, c.latitude]);
+    const far = Math.max(15, 2 * (c.accuracy || 0));
+    if (stopped) DRIVE.anchor = { lon: c.longitude, lat: c.latitude, t: now };   // heading starts fresh when you pull away
+    else {
+      if (head === null && an && moved > far) head = geoBearing(an.lon, an.lat, c.longitude, c.latitude);
+      if (!an || moved > far) DRIVE.anchor = { lon: c.longitude, lat: c.latitude, t: now };
+    }
+    if (head === null && prev && (stopped || (an && now - an.t < 6000))) head = prev.head;   // keep the last one while stopped / rolling
+    let v = spd;
+    if (v === null && an && moved > far) v = moved / Math.max(0.5, (now - an.t) / 1000);
+    else if (v === null && prev) v = an && now - an.t < 6000 ? prev.v : 0;
+    DRIVE.fix = { lon: c.longitude, lat: c.latitude, head, v: v || 0, acc: c.accuracy, t: now };
+    // not really moving (stopped, or still inside the fix's error from the last place we centred): hold the map
+    const fc = DRIVE.fixC, still = fc && (stopped || (v || 0) < STOP_V) && head === fc.head
+      && geoDist(fc.lon, fc.lat, c.longitude, c.latitude) < far;
+    if (still) { DRIVE.fix.lon = fc.lon; DRIVE.fix.lat = fc.lat; }
+    else DRIVE.fixC = { lon: c.longitude, lat: c.latitude, head };
+    const m = marker().setLngLat([DRIVE.fix.lon, DRIVE.fix.lat]);
     if (!m._map) m.addTo(map);
     m.setRotation(head ?? 0); $d('drvArrow').style.display = head === null ? 'none' : '';
-    follow(false);
+    if (!still) follow(false);
     camTick();
     driveMsg();
   }
@@ -213,7 +229,7 @@ if (typeof window !== 'undefined') {
       localStorage.setItem('t98:driveOk', '1');
     }
     document.body.classList.add('driving');   // phone CSS: camera sheet = just a big video
-    DRIVE.on = true; DRIVE.fix = null; DRIVE.anchor = null; DRIVE.hold = 0; DRIVE.camI = -1; DRIVE.slow = {}; DRIVE.hazard = null;
+    DRIVE.on = true; DRIVE.fix = null; DRIVE.fixC = null; DRIVE.anchor = null; DRIVE.hold = 0; DRIVE.camI = -1; DRIVE.slow = {}; DRIVE.hazard = null;
     if (!AUTO.km) { DRIVE.autoKm0 = 0; AUTO.km = 3; }   // drive mode needs auto-load (not saved: back to Off on Stop)
     if (!$d('vCams').checked) { $d('vCams').checked = true; $d('vCams').onchange(); }
     if (typeof PHONE === 'function' && PHONE() && !$d('ctlBody').hidden) $d('minCtl').click();   // phone: the map needs the screen

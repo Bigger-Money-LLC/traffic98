@@ -23,14 +23,19 @@ const ev = async (expr) => { const r = await send('Runtime.evaluate', { expressi
   for (const d of ['Runtime', 'Inspector', 'Page']) await send(d + '.enable', {}, sid);
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true }, sid);
   await send('Browser.grantPermissions', { permissions: ['geolocation'], origin: 'http://localhost:8098' });
-  let t = 0; const at = () => { const f = Math.min(1, t / SECS); return { latitude: R[0] + (R[2] - R[0]) * f, longitude: R[1] + (R[3] - R[1]) * f, accuracy: 8 }; };
+  // JIT=<m>: random GPS wander each fix (a parked phone's fix drifts 5-30 m); SPEED=<m/s> is sent as coords.speed
+  const JIT = +(process.env.JIT || 0), SPD = process.env.SPEED;
+  let t = 0; const at = () => { const f = Math.min(1, t / SECS), r = JIT * Math.sqrt(Math.random()), a = Math.random() * 2 * Math.PI;
+    const o = { latitude: R[0] + (R[2] - R[0]) * f + r * Math.cos(a) / 110574, longitude: R[1] + (R[3] - R[1]) * f + r * Math.sin(a) / (111320 * Math.cos(R[0] * Math.PI / 180)), accuracy: JIT ? Math.max(8, JIT) : 8 };
+    if (SPD !== undefined) o.speed = +SPD;
+    return o; };
   await send('Emulation.setGeolocationOverride', at(), sid);
   await send('Page.navigate', { url: 'http://localhost:8098/map.html' }, sid); await sleep(6000);
   await ev(`localStorage.setItem('t98:driveOk','1'); localStorage.setItem('t98:driveCam','1'); DRIVE.camAuto=true; driveToggle(); 1`);
   let last = '';
   for (t = 0; t <= SECS; t += 2) {
     await send('Emulation.setGeolocationOverride', at(), sid).catch(() => {}); await sleep(2000);
-    const s = await ev(`JSON.stringify({cam:$('cam').hidden?'-':$('camT').textContent.replace('Camera - ',''), s:$('camS').textContent.slice(0,70), vw:$('camV').videoWidth, heap:Math.round((performance.memory||{}).usedJSHeapSize/1e6)})`).catch((e) => 'EVAL FAIL ' + e.message);
+    const s = await ev(`JSON.stringify({cam:$('cam').hidden?'-':$('camT').textContent.replace('Camera - ',''), s:$('camS').textContent.slice(0,70), vw:$('camV').videoWidth, heap:Math.round((performance.memory||{}).usedJSHeapSize/1e6), head:DRIVE.fix&&DRIVE.fix.head!=null?Math.round(DRIVE.fix.head):null, v:DRIVE.fix&&+DRIVE.fix.v.toFixed(1), brg:Math.round(map.getBearing()), z:+map.getZoom().toFixed(1), area:A&&A.base?A.base.bbox.map(x=>x.toFixed(3)).join(','):'-', vids:document.querySelectorAll('video').length})`).catch((e) => 'EVAL FAIL ' + e.message);
     if (s !== last || t % 30 === 0) console.log(String(t).padStart(4), s); last = s;
     while (errs.length) console.log('  !!', errs.shift());
   }
