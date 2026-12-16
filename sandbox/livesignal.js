@@ -119,17 +119,22 @@ function sigFit(rows, phaseOf) {
     const b = Math.floor((((r.t % C) + C) % C) / C * nB) % nB, w = r.w * Math.exp(-(tEnd - r.t) / 300);
     (r.ph === 0 ? S0 : S1)[b] += w * r.y0; (r.ph === 0 ? W0 : W1)[b] += w;
   }
-  for (const [S, W] of [[S0, W0], [S1, W1]]) {
-    let s = 0, w = 0; for (let b = 0; b < nB; b++) { s += S[b]; w += W[b]; }
-    if (w > 0) for (let b = 0; b < nB; b++) S[b] -= W[b] * (s / w);
-  }
+  // two-level step fit per street (best split into a "moving" window and the rest, each at its own level): not
+  // relative to the street's average - with the main road red 60% of the cycle the average leans "stopped", the
+  // half-moving seconds just after its yellow then counted as green and the fit read 51 s for a 38 s green
   const pre = (S) => { const P = new Float64Array(2 * nB + 1); for (let i = 0; i < 2 * nB; i++) P[i + 1] = P[i] + S[i % nB]; return P; };
-  const P0 = pre(S0), P1 = pre(S1), T0 = P0[nB], T1 = P1[nB];
-  const win = (P, T, a, len) => { a = ((a % nB) + nB) % nB; len = Math.max(0, Math.min(nB, len)); return 2 * (P[a + len] - P[a]) - T; };
+  const P0 = pre(S0), P1 = pre(S1), Q0 = pre(W0), Q1 = pre(W1), T0 = P0[nB], T1 = P1[nB], U0 = Q0[nB], U1 = Q1[nB];
+  const win = (P, Q, T, U, a, len) => {
+    a = ((a % nB) + nB) % nB; len = Math.max(0, Math.min(nB, len));
+    const si = P[a + len] - P[a], wi = Q[a + len] - Q[a], so = T - si, wo = U - wi;
+    if (wi < 1e-9 || wo < 1e-9) return 0;
+    const v = (si * si) / wi + (so * so) / wo - (T * T) / U;   // swing the step explains
+    return si / wi >= so / wo ? v : -v;                         // moving inside the window, not outside
+  };
   const lag = Math.round(SIG.LAG), Y = SIG.Y, AR = SIG.AR, minG = 8;
   let bg = 0, bm = 0, bv = -Infinity;
   for (let g = 0; g < nB; g++) for (let m = minG; m <= nB - 2 * (Y + AR) - minG; m++) {
-    const v = win(P0, T0, g + lag, m + Y + 1 - lag) + win(P1, T1, g + m + Y + AR + lag, nB - m - Y - 2 * AR + 1 - lag);
+    const v = win(P0, Q0, T0, U0, g + lag, m + Y + 1 - lag) + win(P1, Q1, T1, U1, g + m + Y + AR + lag, nB - m - Y - 2 * AR + 1 - lag);
     if (v > bv) { bv = v; bg = g; bm = m; }
   }
   return { C, gMain: bm, g0s: (bg / nB) * C, score: sc, n: R.length, span };
