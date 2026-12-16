@@ -1030,6 +1030,16 @@ function poseLerp(a, b, e) {
   const L = (k) => a[k] + (b[k] - a[k]) * e, dy = Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw));
   return { x: L('x'), y: L('y'), h: L('h'), pitch: L('pitch'), roll: (a.roll || 0) + ((b.roll || 0) - (a.roll || 0)) * e, yaw: a.yaw + dy * e, f: a.f * Math.pow(b.f / a.f, e) };
 }
+// opening a camera: any background picture of it, or of another camera on the same pole, comes off the map now
+function dropPoleTwins(c) {
+  if (typeof FLEET === 'undefined' || !c || !A || !A.proj) return;
+  const a = c.lon != null ? toXYp(c.lon, c.lat) : null;
+  for (const q of FLEET.cams.values()) {
+    if (!q.proj || !q.cam) continue;
+    const b = q.cam.lon != null ? toXYp(q.cam.lon, q.cam.lat) : null;
+    if (q.cam.name === c.name || (a && b && Math.hypot(a.x - b.x, a.y - b.y) < 40)) buildProj(q);
+  }
+}
 function buildProj(s = tw) {   // (re)make camera s's ground picture; the fleet's are only shown when s.show
   const id = s === tw ? 'twProj' : s.layer;
   const drop = () => { if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); s.proj = null; };
@@ -1037,6 +1047,12 @@ function buildProj(s = tw) {   // (re)make camera s's ground picture; the fleet'
   // one picture per camera: the background copy of the camera open in the window never draws (Justin saw two at once on
   // I-395 MM 6.2 NB and I-66 MM 61.6 EB, 2026-12-16)
   if (s !== tw && tw.cam && s.cam && tw.cam.name === s.cam.name) return drop();
+  // ...and neither does another listed camera on the same pole (VDOT lists some spots twice, under other names: a
+  // second picture fanned beside RT-617 MM 3.9 SB's in the window, 2026-12-16)
+  if (s !== tw && tw.cam && s.cam && tw.cam.lon != null && s.cam.lon != null && A && A.proj) {
+    const a = toXYp(tw.cam.lon, tw.cam.lat), b = toXYp(s.cam.lon, s.cam.lat);
+    if (Math.hypot(a.x - b.x, a.y - b.y) < 40) return drop();
+  }
   const V = s.view, geo = projGeom(s, V, s.fit.H);
   if (!geo) return drop();
   const P0 = s.proj, live = P0 && map.getSource(id) && map.getLayer(id), to = V.pose || null;
@@ -1996,8 +2012,12 @@ async function autoChain(c) {
 // ---------- wiring ----------
 function twinOpenCam(c) {   // called by openCam: load this camera's saved calibration, or ask for help
   cancelAuto(); autoMsg(''); helpOpen(false); pointOpen(false);
-  stopTwin(); tw.cam = c; camOpShow(); tw.pairs = []; tw.pend = null; tw.fit = null; tw.view = null; tw.calib = false;
+  stopTwin(); tw.cam = c; camOpShow(); dropPoleTwins(c); tw.pairs = []; tw.pend = null; tw.fit = null; tw.view = null; tw.calib = false;
   tw.camP = tw.autoP = tw.estP = null; tw.pins = []; tw.lines = [];
+  // the last camera's picture comes off the map now: left up, it kept its last frame where that camera looks until
+  // the new one had a view, and for a camera that never got one it stayed for good ("picking up the last two cams and
+  // glitching them side by side", Justin, 2026-12-16)
+  buildProj();
   $('twMove').disabled = true; moveOpen(false);
   $('twAdj').disabled = true; adjOpen(false);
   tw.views = []; tw.vi = -1; tw.swings = null; tw.ptz = newPtz(); $('twPtzBox').hidden = true;
