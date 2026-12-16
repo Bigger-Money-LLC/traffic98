@@ -341,6 +341,9 @@ function setCamModel(p, W, H, save = true, s = tw) {
 // name lists, typical height / tilt / zoom for that kind of road. Drawn dimmed, never saved and never counted as
 // calibrated (no s.camP), so the twin, live car counts, the PTZ watch and saves all ignore it. A real aim replaces it.
 function setEstimate(p, W, H, s = tw) {
+  // a guess is always level: a night paint search tilts it sideways on headlight streaks, and the picture comes out
+  // lopsided (Braddock Rd at Ox Rd, heading right but sprawled over the houses to one side, 2026-12-16)
+  p = { ...p, roll: 0 };
   const Hi = camHi(p, W, H), Hm = twInv(Hi);
   if (!Hm) return false;
   s.estP = p;
