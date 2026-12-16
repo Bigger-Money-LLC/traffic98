@@ -1,0 +1,40 @@
+
+[all] 139 hand views
+  hand spot vs nearest road edge: median 1.7 m outside (negative = on the road); on the road surface 55/139 (40%)
+  listed    (139) spot off median  19 m, within 9 m 46/139 (33%); lines off median  52 px, within 20 px 39/139 (28%)
+  roadside  (139) spot off median  19 m, within 9 m 41/139 (29%); lines off median  51 px, within 20 px 31/139 (22%)
+  corner    (84) spot off median  18 m, within 9 m 17/84 (20%); lines off median  74 px, within 20 px 8/84 (10%)
+  corner*   (84) spot off median  14 m, within 9 m 28/84 (33%); lines off median  51 px, within 20 px 12/84 (14%)
+  same views, listed spot: lines off median 52 px; nearest corner closer than listed 20/84 (24%), farther 49/84 (58%)
+
+[int] 52 hand views
+  hand spot vs nearest road edge: median -1.6 m outside (negative = on the road); on the road surface 34/52 (65%)
+  listed    (52) spot off median  11 m, within 9 m 22/52 (42%); lines off median  50 px, within 20 px 13/52 (25%)
+  roadside  (52) spot off median  16 m, within 9 m 17/52 (33%); lines off median  51 px, within 20 px 6/52 (12%)
+  corner    (50) spot off median  14 m, within 9 m 13/50 (26%); lines off median  72 px, within 20 px 3/50 (6%)
+  corner*   (50) spot off median  10 m, within 9 m 23/50 (46%); lines off median  45 px, within 20 px 7/50 (14%)
+  same views, listed spot: lines off median 46 px; nearest corner closer than listed 11/50 (22%), farther 26/50 (52%)
+
+[hwy] 73 hand views
+  hand spot vs nearest road edge: median 3.7 m outside (negative = on the road); on the road surface 16/73 (22%)
+  listed    (73) spot off median  22 m, within 9 m 22/73 (30%); lines off median  49 px, within 20 px 22/73 (30%)
+  roadside  (73) spot off median  22 m, within 9 m 22/73 (30%); lines off median  50 px, within 20 px 21/73 (29%)
+  corner    (26) spot off median  32 m, within 9 m 4/26 (15%); lines off median  69 px, within 20 px 4/26 (15%)
+  corner*   (26) spot off median  25 m, within 9 m 5/26 (19%); lines off median  67 px, within 20 px 4/26 (15%)
+  same views, listed spot: lines off median 40 px; nearest corner closer than listed 5/26 (19%), farther 19/26 (73%)
+
+[ptz] 14 hand views
+  hand spot vs nearest road edge: median 5.1 m outside (negative = on the road); on the road surface 5/14 (36%)
+  listed    (14) spot off median  51 m, within 9 m 2/14 (14%); lines off median 105 px, within 20 px 4/14 (29%)
+  roadside  (14) spot off median  51 m, within 9 m 2/14 (14%); lines off median  79 px, within 20 px 4/14 (29%)
+  corner    (8) spot off median  95 m, within 9 m 0/8 (0%); lines off median 106 px, within 20 px 1/8 (13%)
+  corner*   (8) spot off median  79 m, within 9 m 0/8 (0%); lines off median  84 px, within 20 px 1/8 (13%)
+  same views, listed spot: lines off median 108 px; nearest corner closer than listed 4/8 (50%), farther 4/8 (50%)
+
+[still match today] 44 hand views
+  hand spot vs nearest road edge: median -1.6 m outside (negative = on the road); on the road surface 28/44 (64%)
+  listed    (44) spot off median  11 m, within 9 m 19/44 (43%); lines off median  56 px, within 20 px 11/44 (25%)
+  roadside  (44) spot off median  16 m, within 9 m 14/44 (32%); lines off median  59 px, within 20 px 5/44 (11%)
+  corner    (41) spot off median  16 m, within 9 m 10/41 (24%); lines off median  76 px, within 20 px 1/41 (2%)
+  corner*   (41) spot off median  10 m, within 9 m 19/41 (46%); lines off median  51 px, within 20 px 5/41 (12%)
+  same views, listed spot: lines off median 54 px; nearest corner closer than listed 8/41 (20%), farther 23/41 (56%)
