@@ -141,6 +141,19 @@ nodes.forEach((j, i) => {
     const base = L.thumbCompare(a, b).same, m0 = L.moveCheck(a, b2, base), m1 = L.moveCheck(a, c, base), m2 = L.moveCheck(a, z, base);
     console.log(`   move check: same view ${m0.moved}, pan ${m1.moved} (shift ${m1.dx},${m1.dy}), zoom ${m2.moved}`);
     check(!m0.moved && m1.moved && m2.moved, `junction ${j}: move detector tells a 4 deg pan / 15% zoom from new traffic`);
+    // night: dark road, a few headlight blobs in other places each frame - must not read as a move; a pan still must
+    const lights = (im, k) => { const o = new Uint8ClampedArray(im); for (let i = 0; i < W * H; i++) for (let c = 0; c < 3; c++) o[4 * i + c] = im[4 * i + c] * 0.2 + 5;
+      for (let n = 0; n < 4; n++) { const cx = rnd() * W, cy = H * 0.4 + rnd() * H * 0.55, r = 3 + rnd() * 6;
+        for (let y = Math.max(0, cy - 3 * r | 0); y < Math.min(H, cy + 3 * r); y++) for (let x = Math.max(0, cx - 3 * r | 0); x < Math.min(W, cx + 3 * r); x++) {
+          const d = Math.hypot(x - cx, y - cy) / r, v = d < 1 ? 255 : 200 * Math.exp(-(d - 1)), i = 4 * (y * W + x); for (let c = 0; c < 3; c++) o[i + c] = Math.max(o[i + c], v); } }
+      return o; };
+    const na = L.thumbOf(lights(pic(renderVideo(truth))), W, H), nb = L.thumbOf(lights(pic(renderVideo(truth))), W, H);
+    const nbase = L.thumbCompare(na, nb).same;
+    let nfalse = 0; for (let k = 0; k < 6; k++) if (L.moveCheck(na, L.thumbOf(lights(pic(renderVideo(truth))), W, H), nbase).moved) nfalse++;
+    const npan = L.moveCheck(na, L.thumbOf(lights(pic(renderVideo({ ...truth, yaw: truth.yaw + 4 * D, home: truth }))), W, H), nbase).moved;
+    console.log(`   night (headlights): same view flagged ${nfalse}/6, pan caught ${npan}`);
+    check(nfalse <= 1 && npan, `junction ${j}: at night, headlights moving about are not a camera move, a pan is`);
+    check(L.frameLight(lights(pic(renderVideo(truth))), W, H).dark && !L.frameLight(pic(renderVideo(truth)), W, H).dark, `junction ${j}: night picture reads as too dark to aim, day picture does not`);
     const back = L.thumbCompare(a, L.thumbUnpack(L.thumbPack(b))).same;
     check(Math.abs(back - s0) < 0.05, `junction ${j}: thumbnail survives save/load`);
   }

@@ -386,6 +386,12 @@ function loadCamModel(saved, s = tw) {
     let bi = -1; s.views.forEach((v, i) => { if (v.manual && v.cam && (bi < 0 || (v.t || 0) >= (s.views[bi].t || 0))) bi = i; });
     if (bi >= 0) s.vi = bi;
   }
+  // no hand view: a machine aim made at night (headlights, glare) is not trusted over one made by day (2026-12-16)
+  const byNight = (v) => v && v.cam && v.t && s.cam && s.cam.lon != null && sunAlt(s.cam.lon, s.cam.lat, v.t) < -4;
+  if (!(s.views[s.vi] && s.views[s.vi].manual) && byNight(s.views[s.vi])) {
+    let bi = -1; s.views.forEach((v, i) => { if (v.cam && !byNight(v) && (bi < 0 || (v.t || 0) >= (s.views[bi].t || 0))) bi = i; });
+    if (bi >= 0) s.vi = bi;
+  }
   useView(s.vi, false, s);
 }
 function useView(i, save = true, s = tw) {   // switch to one of this camera's saved views
@@ -1335,6 +1341,9 @@ async function groundLoad(p) {
 // on - one for day, one for night - so a moved PTZ camera can later be re-aimed by matching against it (pure
 // rotation + zoom). Pictures go to data/calref/ via the PC server (published with shared-calib.json); the view keeps
 // only their paths. Phone/static copies read them, never write.
+// Night (sun 4+ deg below the horizon) or a black picture: headlights and glare, not paint. No machine aim is saved
+// then, a jump in the picture is not taken as a camera move, and the last good calibration stays (2026-12-16).
+const lowLight = (cam, fr) => (cam && cam.lon != null && sunAlt(cam.lon, cam.lat) < -4) || (fr && frameLight(fr.rgba, fr.W, fr.H, fr.top).dark);
 function sunAlt(lon, lat, ms = Date.now()) {   // sun elevation in degrees (NOAA short form, ~0.5 deg)
   const D = Math.PI / 180, d = ms / 864e5 - 10957.5, g = (357.529 + 0.98560028 * d) * D, q = 280.459 + 0.98564736 * d;
   const L = (q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * D, e = (23.439 - 3.6e-7 * d) * D;
@@ -1440,8 +1449,9 @@ async function ptzTick(s = tw) {
   const P = s.ptz;
   if (!s.cam || !s.camP || P.busy || P.gaveUp || s.autoBusy || (s === tw && (tw.calib || tw.adj || tw.move)) || document.hidden) return;
   const fr = grabFrame(s); if (!fr) return;
-  const th = thumbOf(fr.rgba, fr.W, fr.H, fr.top);
-  if (!P.ref) {   // fingerprint of this view; how well it matches itself a few seconds later = the "same view" level
+  const th = thumbOf(fr.rgba, fr.W, fr.H, fr.top), dark = lowLight(s.cam, fr);
+  if (!P.ref) {
+    if (dark) return;   // a night fingerprint is mostly headlights: take the view's reference picture by day   // fingerprint of this view; how well it matches itself a few seconds later = the "same view" level
     if (!P.first) { P.first = { th, t: Date.now() }; return; }
     if (Date.now() - P.first.t < 3000) return;
     const b = thumbCompare(P.first.th, th);
@@ -1465,8 +1475,8 @@ async function ptzTick(s = tw) {
     if (vh && vh.manual && vh.thumb && !m.recent && !(m.dx || m.dy) && m.same >= 0.6 * P.base) bankRef(s, vh, true);   // a clear same-view match only: a wrong picture would re-aim confidently wrong
     return;
   }
-  if (!P.held) {   // two readings in a row (a bus filling the picture is one)
-    if (++P.moving < 2) return;
+  if (!P.held) {   // three readings in a row (a bus filling the picture is one, a car's headlights sweeping past two)
+    if (++P.moving < 3) return;
     holdView(true, s); P.last = th; P.still = 0; P.ok = 0; P.pan = !fresh; P.heldT = now;
     say(s, 'The picture changed - checking whether the camera moved (overlay dimmed meanwhile)...');
     return;
@@ -1476,10 +1486,10 @@ async function ptzTick(s = tw) {
     if (bi >= 0) { P.lost = false; useView(bi, false, s); holdView(false, s); say(s, `The camera moved back to a saved view - using that view's calibration.`); }
     return;
   }
-  const st = thumbCompare(P.last, th); P.last = th;
-  const jump = ((st.dx || st.dy) && st.best > st.same + 0.08) || st.same < 0.6 * Math.max(0.15, P.base);
-  if (jump && st.best < 0.5) P.pan = true;   // a frame-to-frame jump: the camera is turning or zooming
-  if (P.pan) hideHeld(s);                     // a seen move: the old aim is wrong, take it off the map
+  // frame-to-frame jump: the whole picture shifted or changed at once (scene-wide, so a car passing is not one)
+  const jump = moveCheck(P.last, th, 1).moved; P.last = th;
+  if (jump && !dark) P.pan = true;   // at night a jump is far more often headlights than a turn: not counted
+  if (P.pan && !dark) hideHeld(s);  // a seen move: the old aim is wrong, take it off the map (at night: keep it, dimmed)
   // false alarm: the picture matches the view again (two readings) and no move was seen - keep the calibration,
   // and remember this weather/light look of the view so it isn't flagged again
   if (!m.moved && !P.pan) {
@@ -1500,6 +1510,16 @@ async function ptzTick(s = tw) {
     if (now - P.heldT > 120e3 && P.recent && now - P.recent.t > 120e3) P.pan = true;   // long unclear: treat as moved
     else return;
   }
+  // night: no re-aim from the paint (headlights; it would be saved over the good view). A saved view that matches
+  // still comes back; otherwise the last good calibration stays on the map, dimmed, until daylight.
+  if (dark) {
+    const bi = knownView(th, s.vi, s);
+    if (bi >= 0) { useView(bi, false, s); holdView(false, s); say(s, 'The camera moved to a view it had before - using that view\'s saved calibration.'); return; }
+    if (!s.view && P.held && P.held.view) { s.view = P.held.view; buildProj(s); }   // back on the map, dimmed
+    if (!P.darkSaid) { P.darkSaid = true; say(s, 'The picture changed, but it is too dark to line the camera up again - keeping the last good calibration (dimmed) until there is light.'); }
+    return;
+  }
+  P.darkSaid = false;
   P.busy = true;
   try { await reAim(fr, th, s); } finally { P.busy = false; P.recent = null; }
 }
@@ -1747,6 +1767,9 @@ async function autoChain(c) {
     for (const f of frames) for (let i = 0; i < n; i++) u[i] = Math.max(u[i], f.rgba[i]);
     frC = { ...fr, rgba: u };
   }
+  // too dark to see the road paint (night): don't guess. The road estimate stays on the map, dimmed; the paint match
+  // and the traffic watch both need light (calbench: 0/16 at night), so it is tried again when the camera is next opened.
+  const night = lowLight(c, frC);   // night: try the road directions only, show the result dimmed, save nothing
   // step 1: road paint from the aerial photo: heading all the way round, tilt and zoom searched, two mast heights
   step(`Auto-calibrating: lining up the road paint from the aerial photo (${POOL.n} threads)...`);
   const D = Math.PI / 180, f0 = fr.W / 2 / Math.tan(22.5 * D);
@@ -1760,13 +1783,19 @@ async function autoChain(c) {
     if (!alive()) return;
     if (guided) { all.push(...guided.all); best = guided; }
     if (guided && guided.r.fit < 0.45) step(`Auto-calibrating: the roads' directions did not line up well enough (${Math.round(guided.r.fit * 100)}%) - searching all the way round...`);
-    if (!guided || guided.r.fit < 0.45) for (const h of [10, 15]) {
+    // blind circle: one mast height, the one for this kind of road (two doubled the wait for little gain)
+    if (!night && (!guided || guided.r.fit < 0.45)) for (const h of [tw.estP && tw.estP.h > 14 ? 15 : 10]) {
       const r = await aimSplit(G, frC, { x: g.x, y: g.y, h, yaw: 0, pitch: Math.atan2(h, 60), f: f0, roll: 0 }, { lock: true, pitchSpan: 15, zoomSpan: 3 });
       if (!alive()) return;
       all.push(...(r.all || []));
       if (r.ok && r.r && (!best || r.r.fit > best.r.fit)) best = r;
     }
   } catch (err) { if (alive()) step('Auto-calibrating: the aerial photo would not load (' + err.message + '); watching traffic instead.'); }
+  if (night) {
+    if (pg === PLANE_GEN && guided && guided.r.fit >= 0.45 && !tw.camP) setEstimate(scaleCam(guided.r.p, 1 / fr.k), Math.round(fr.W / fr.k), Math.round(fr.H / fr.k));
+    return autoMsg('It is dark, so the road paint can\'t be trusted: shown dimmed ' + (guided && guided.r.fit >= 0.45 ? 'where the paint best fits its road' : 'where its road says it looks') +
+      ', nothing saved. It lines itself up when you open it in daylight; Adjust view... sets it by hand now.');
+  }
   if (best && best.r && best.r.fit >= 0.45) {
     const p = scaleCam(best.r.p, 1 / fr.k);
     tw.pairs = []; tw.pins = []; tw.autoP = p; tw.views = []; tw.vi = -1; tw.ptz = newPtz();

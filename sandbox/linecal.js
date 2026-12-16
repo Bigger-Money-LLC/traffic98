@@ -274,26 +274,64 @@ function thumbOf(rgba, W, H, topPx = Math.round(H * 0.1)) {
 // Measured on the City of Fairfax PTZ feeds: the same preset scores 0.4-1.0 (a big car in front drops it to ~0.4),
 // different presets <= 0.2. A view's own baseline is often 1.0 (the feed repeats frames), so it only ever tightens
 // the cutoff for noisy feeds, never raises it above 0.3.
-const SAME_VIEW = 0.3;
+// Scene-wide (2026-12-16): a camera move changes the WHOLE picture, a passing car or a pair of headlights only a
+// patch of it. The picture is cut into 4x3 tiles; a move needs most tiles that have any detail to agree (shifted
+// together for a pan, displaced or lost for a zoom / new view). Edge strength is capped at its 90th percentile, so
+// a few glaring headlights can't outweigh the road edges. Bench (calbench movebench.js, 3 feeds, synthetic night
+// with 2-11 headlights per frame): same view at night flagged as moved 17-22 of 24 before, 1-2 of 24 after;
+// pans / zooms still caught 24/24, day and night.
+const SAME_VIEW = 0.3, MV = { NX: 4, NY: 3, VOTE: 0.7, SHIFT_VOTE: 0.6, LOST: 0.3, DISP: 0.1, GLOBAL: 0.85, CAP: 0.9 };
 function moveCheck(ref, cur, base = 1) {
-  const c = thumbCompare(ref, cur), shifted = (c.dx || c.dy) && c.best > c.same + 0.08;
-  return { moved: !!(shifted || c.same < Math.min(0.6 * base, SAME_VIEW)), ...c };
+  const c = thumbCompare(ref, cur), n = c.tiles.length || 1;
+  const shiftVote = c.tiles.filter((t) => t.s > t.z + 0.05).length / n;   // tiles that line up better at the global shift
+  const moveVote = c.tiles.filter((t) => t.z < MV.LOST || ((t.dx || t.dy) && t.b > t.z + MV.DISP)).length / n;   // tiles lost or displaced
+  const shifted = (c.dx || c.dy) && c.best > c.same + 0.08 && shiftVote >= MV.SHIFT_VOTE;
+  const changed = c.same < MV.GLOBAL && moveVote >= MV.VOTE;   // base kept for callers; the tile vote does the work now
+  return { moved: !!(shifted || changed), ...c, shiftVote, moveVote };
 }
-// normalised correlation of two thumbnails, best over small shifts: { same (0..1, at no shift), best, dx, dy }
-function thumbCompare(a, b, maxShift = 4) {
-  const { W, H } = TH, top = Math.ceil(H * 0.1) + maxShift;
-  const ncc = (dx, dy) => {
+const edgeCap = (t) => {   // edges capped at the 90th percentile of the non-zero ones (headlight glare stays bounded)
+  const nz = []; for (let i = 0; i < t.length; i += 3) if (t[i] > 0) nz.push(t[i]);
+  if (!nz.length) return t;
+  nz.sort((a, b) => a - b);
+  const c = nz[Math.floor(nz.length * MV.CAP)], o = new Float32Array(t.length);
+  for (let i = 0; i < t.length; i++) o[i] = Math.min(t[i], c);
+  return o;
+};
+// normalised correlation of two thumbnails, best over small shifts: { same (0..1, at no shift), best, dx, dy, tiles }
+// tiles: per 4x3 tile with detail, z = correlation at no shift, s = at the global best shift, b/dx/dy = its own best
+function thumbCompare(a0, b0, maxShift = 4) {
+  const { W, H } = TH, top = Math.ceil(H * 0.1) + maxShift, a = edgeCap(a0), b = edgeCap(b0);
+  const ncc = (dx, dy, x0 = maxShift, x1 = W - maxShift, y0 = top, y1 = H - maxShift) => {
     let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, n = 0;
-    for (let y = top; y < H - maxShift; y++) for (let x = maxShift; x < W - maxShift; x++) {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
       const p = a[y * W + x], q = b[(y + dy) * W + x + dx];
       sa += p; sb += q; saa += p * p; sbb += q * q; sab += p * q; n++;
     }
     const va = saa - (sa * sa) / n, vb = sbb - (sb * sb) / n;
+    ncc.va = va / n;
     return va > 1e-6 && vb > 1e-6 ? (sab - (sa * sb) / n) / Math.sqrt(va * vb) : 0;
   };
   let best = -1, bx = 0, by = 0;
   for (let dy = -maxShift; dy <= maxShift; dy++) for (let dx = -maxShift; dx <= maxShift; dx++) { const c = ncc(dx, dy); if (c > best) { best = c; bx = dx; by = dy; } }
-  return { same: ncc(0, 0), best, dx: bx, dy: by };
+  const same = ncc(0, 0), tiles = [], tw = (W - 2 * maxShift) / MV.NX, th = (H - maxShift - top) / MV.NY;
+  for (let j = 0; j < MV.NY; j++) for (let i = 0; i < MV.NX; i++) {
+    const x0 = Math.round(maxShift + i * tw), x1 = Math.round(maxShift + (i + 1) * tw), y0 = Math.round(top + j * th), y1 = Math.round(top + (j + 1) * th);
+    const z = ncc(0, 0, x0, x1, y0, y1); if (ncc.va < 1) continue;   // no detail here (sky, black night): no vote
+    let tb = z, tdx = 0, tdy = 0;
+    for (let dy = -maxShift; dy <= maxShift; dy++) for (let dx = -maxShift; dx <= maxShift; dx++) { const q = ncc(dx, dy, x0, x1, y0, y1); if (q > tb) { tb = q; tdx = dx; tdy = dy; } }
+    tiles.push({ z, s: ncc(bx, by, x0, x1, y0, y1), b: tb, dx: tdx, dy: tdy });
+  }
+  return { same, best, dx: bx, dy: by, tiles };
+}
+// Is the picture too dark to see the road paint at all (dead feed, unlit road)? Lit highways are as bright at night
+// as by day on these feeds (calref night pictures: mean 76-165), so night itself is judged by the sun (twinui.js
+// lowLight); this only catches pictures that are actually black.
+const DARK = { MEAN: 45 };
+function frameLight(rgba, W, H, top = Math.round(H * 0.1)) {
+  let s = 0, n = 0;
+  for (let y = top; y < H; y += 2) for (let x = 0; x < W; x += 2) { const i = 4 * (y * W + x); s += 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2]; n++; }
+  const mean = n ? s / n : 0;
+  return { mean, dark: mean < DARK.MEAN };
 }
 const thumbPack = (t) => { const b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = Math.min(255, t[i]); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
 const thumbUnpack = (s) => { const r = atob(s), t = new Float32Array(r.length); for (let i = 0; i < r.length; i++) t[i] = r.charCodeAt(i); return t; };
@@ -302,5 +340,5 @@ if (typeof module !== 'undefined') {
   const AC_ = require('./autocal.js');
   Object.assign(globalThis, { camProj: AC_.camProj, nelderMead: AC_.nelderMead });
   if (typeof btoa === 'undefined') Object.assign(globalThis, { btoa: (s) => Buffer.from(s, 'binary').toString('base64'), atob: (s) => Buffer.from(s, 'base64').toString('binary') });
-  module.exports = { bannerTop, moveCheck, LC, features, distT, prepVideo, videoFeatures, groundFeatures, lineCost, lineFit, lineCalibrate, lineScore, aimSlices, lineSetup, camRay, groundMap, thumbOf, thumbCompare, thumbPack, thumbUnpack, TH, sobel };
+  module.exports = { bannerTop, moveCheck, frameLight, MV, DARK, LC, features, distT, prepVideo, videoFeatures, groundFeatures, lineCost, lineFit, lineCalibrate, lineScore, aimSlices, lineSetup, camRay, groundMap, thumbOf, thumbCompare, thumbPack, thumbUnpack, TH, sobel };
 }

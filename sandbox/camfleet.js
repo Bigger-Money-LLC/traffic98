@@ -94,7 +94,7 @@ function fleetLoad(s) {   // saved calibration -> ground picture (if shown) + pr
 // A confident fit (>= 45% of the paint lining up) is saved as that camera's calibration and shown on the map;
 // otherwise the camera is left for the user (opening it runs the full chain, traffic-watch fallback included).
 async function fleetAlign(s) {
-  FLEET.aligning = s; s.alignTried = true; s.msg = 'lining up';
+  FLEET.aligning = s; s.alignTried = true; s.darkT = 0; s.msg = 'lining up';
   const c = s.cam, done = (msg) => { s.msg = msg; if (FLEET.aligning === s) FLEET.aligning = null; fleetStat(); };
   const alive = () => FLEET.cams.get(s.i) === s && !s.inWin && !sameCam(s) && camInArea(c);
   try {
@@ -106,11 +106,17 @@ async function fleetAlign(s) {
     const fr = frames[0], n = fr.W * fr.H * 4, u = new Uint8ClampedArray(n);   // brightest-ever union (night: paint the beams swept)
     for (const f of frames) for (let i = 0; i < n; i++) u[i] = Math.max(u[i], f.rgba[i]);
     const frC = { ...fr, rgba: u }, D = Math.PI / 180, f0 = fr.W / 2 / Math.tan(22.5 * D);
+    const night = lowLight(c, frC);   // night: road directions only, shown dimmed, nothing saved; tried again by day
     const G = await groundFor(c, g);
     // the headings along its roads first (campose.js); the blind circle only if they don't line up
     const guided = await aimGuided(G, frC, c, g);
+    if (night) {
+      if (!alive() || A.proj !== proj0) { s.alignTried = false; return done(''); }
+      if (guided && guided.r.fit >= 0.45 && !s.camP) setEstimate(scaleCam(guided.r.p, 1 / fr.k), Math.round(fr.W / fr.k), Math.round(fr.H / fr.k), s);
+      s.darkT = Date.now(); return done('dark - lines up by day');
+    }
     let best = guided && guided.r ? guided : null;
-    if (!guided || guided.r.fit < 0.45) for (const h of [10, 15]) {
+    if (!guided || guided.r.fit < 0.45) for (const h of [s.estP && s.estP.h > 14 ? 15 : 10]) {   // one mast height (speed)
       if (!alive() || A.proj !== proj0) { s.alignTried = false; return done(''); }   // area changed under it: try again later
       const r = await aimSplit(G, frC, { x: g.x, y: g.y, h, yaw: 0, pitch: Math.atan2(h, 60), f: f0, roll: 0 }, { lock: true, pitchSpan: 15, zoomSpan: 3 });
       if (r.ok && r.r && (!best || r.r.fit > best.r.fit)) best = r;
@@ -131,7 +137,7 @@ async function fleetAlign(s) {
 }
 function fleetAlignNext() {   // one at a time, nearest the middle of the screen first, only cameras in view
   if (FLEET.aligning || !A || !A.net || document.hidden || driveOn()) return;   // drive mode: no auto-align
-  const s = [...FLEET.cams.values()].filter((q) => q.cam && q.v && q.v.readyState >= 2 && !q.camP && !q.alignTried && !q.inWin && !sameCam(q) && !camOff(q) &&
+  const s = [...FLEET.cams.values()].filter((q) => q.cam && q.v && q.v.readyState >= 2 && !q.camP && (!q.alignTried || (q.darkT && !lowLight(q.cam))) && !q.inWin && !sameCam(q) && !camOff(q) &&
     !localStorage.getItem('twin:' + q.cam.name) && camInArea(q.cam) && fleetOnScreen(q)).sort((a, b) => a.rank - b.rank)[0];
   if (s) fleetAlign(s);
 }
@@ -182,7 +188,7 @@ function fleetGovern() {   // decide live / peek / paused for every attached cam
   // again), on screen, not the window's camera
   const cand = hidden ? [] : all.filter((s) => (s.show || (fleetAll() && s.camP && s.ptz.held && !camOff(s)) || FLEET.aligning === s) && !s.inWin && fleetOnScreen(s));
   cand.forEach((s) => { const p = map.project([s.cam.lon, s.cam.lat]); s.dist = Math.hypot(p.x - c.x, p.y - c.y); });
-  cand.sort((a, b) => a.dist - b.dist);
+  cand.sort((a, b) => !!a.estP - !!b.estP || a.dist - b.dist);   // lined-up cameras keep the live slots; road estimates take turns
   const fixed = cand.length > FLEET.live ? FLEET.live - FLEET.PEEKS : cand.length;
   const want = new Set(cand.slice(0, Math.max(1, fixed)));
   // peeks: the rest take turns, oldest picture first
@@ -249,16 +255,15 @@ const footCover = (a, b) => a.pts.filter((q) => b.inside(q)).length / a.pts.leng
 function fleetDeclutter(list) {   // -> the cameras to leave off the map
   const out = new Set(); if (!A || !A.proj) return out;
   const win = [], c = map.project(map.getCenter());
-  const tf = tw && tw.proj && fleetFoot(tw); if (tf) win.push(tf);
+  const tf = tw && tw.proj && !tw.estP && fleetFoot(tw); if (tf) win.push(tf);   // a rough window estimate never hides a lined-up camera
   const rank = list.map((s) => {
     const f = fleetFoot(s); if (!f) return null;
     const p = map.project(osmLonLat(A.proj, f.c[0], f.c[1]));
     let d = Math.hypot(p.x - c.x, p.y - c.y);
     if (camManual(s.cam.name)) d *= 0.5;
     if (s.show) d *= 0.75;
-    if (s.estP) d *= 1.5;   // only placed from the road: a lined-up neighbour wins the spot
-    return { s, f, d };
-  }).filter(Boolean).sort((a, b) => a.d - b.d);
+    return { s, f, d, est: !!s.estP };
+  }).filter(Boolean).sort((a, b) => a.est - b.est || a.d - b.d);   // lined-up cameras first: a road estimate never hides one
   for (const r of rank) {
     if (win.some((w) => footCover(r.f, w) > FLEET.OVERLAP || footCover(w, r.f) > FLEET.OVERLAP)) out.add(r.s);
     else win.push(r.f);
