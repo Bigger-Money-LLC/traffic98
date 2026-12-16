@@ -79,7 +79,13 @@ document.querySelector('#cam .window-body').insertAdjacentHTML('beforeend', `
   <div class="row" style="margin-top:4px"><label for="twLinesOp">Traffic lines</label>
     <input type="range" id="twLinesOp" min="0" max="100" value="55" style="flex:1"><span class="note" id="twLinesOpv" style="width:36px">55%</span></div>
   <div style="margin-top:4px" title="Every camera's picture on the map at full strength, even when unsure (the status line says so instead), with an outline and an arrow for where the open camera points, its heading and why it was chosen. Untick for the old dimming."><input type="checkbox" id="twShowAim" checked><label for="twShowAim">Show aim (full strength, outline and arrow)</label></div>
-  <div class="btns" style="margin-top:4px"><button id="twPointBtn" title="Wrong way? Click this, then click the map where the middle of the picture looks. The picture turns and tilts there and is kept as your own view; Edit > Adjust view... only for fine-tuning after.">Point where it looks...</button></div>`);
+  <div class="btns" style="margin-top:4px"><button id="twPointBtn" title="Wrong way? Click this, then click the map where the middle of the picture looks. The picture turns and tilts there and is kept as your own view; Edit > Adjust view... only for fine-tuning after.">Point where it looks...</button></div>
+  <div style="margin-top:4px" title="Test setting, off unless ticked. On: a camera with no hand view shows four small copies of its picture, each with the roads drawn for one of the four directions its roads suggest. Click the one that lines up; it is kept as your own view (only the direction is set - Point where it looks... nudges it). With this on, a new camera skips the automatic paint search."><input type="checkbox" id="twPickOn"><label for="twPickOn">Pick-a-direction panel (test)</label></div>
+  <div id="twPick" hidden style="margin-top:4px">
+    <p class="note" id="twPickMsg">Which one lines up with the picture? Click it. Hover to see its direction on the map.</p>
+    <div id="twPickGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:4px"></div>
+    <div class="btns" style="margin-top:4px"><button id="twPickNone" title="Opens Point where it looks...: click the map where the middle of the picture looks.">None of these</button><button id="twPickClose">Close</button></div>
+  </div>`);
 $('camV').insertAdjacentHTML('afterend', '<canvas id="twOv" style="position:absolute;pointer-events:none"></canvas>');
 $('camV').parentElement.style.position = 'relative';
 
@@ -107,6 +113,7 @@ MENUS.twedit = () => [
   ['Match map view (tilt the map like the video first)', () => mapMatch(), '', !tw.cam],
   [tw.point ? 'Point where it looks (click the map...)' : 'Point where it looks...', () => pointOpen(!tw.point), '', !(tw.camP || tw.estP)],
   [tw.alts && tw.alts.cam === tw.cam ? `Try another direction (${tw.altI + 1} of ${tw.alts.list.length})` : 'Try another direction', () => useDirAlt(tw.altI + 1), '', !(tw.alts && tw.alts.cam === tw.cam)],
+  ...(pickOn() ? [['Pick a direction...', () => pickStart(tw.cam, true), '', !tw.cam]] : []),
   ['Trim video...', () => $('twTrim').click(), '', false],
   '-',
   ['Back to last good', () => $('twUndoAim').click(), '', $('twPtzBox').hidden],
@@ -1434,6 +1441,122 @@ map.on('click', (e) => {
   if (tw.adj) adjSync();
   autoMsg(`Turned to compass ${Math.round(((90 - q.yaw * 180 / Math.PI) % 360 + 360) % 360)}\u00b0. Still a bit off? Edit > Adjust view... for fine control (Snap tightens it).`);
 });
+// ---------- pick a direction (test setting, off by default; Justin 2026-12-16) ----------
+// No program picks the right one of the four road directions much better than the first guess (calbench benchrank2.js:
+// 37% at best), but the right one is among the four on 85% of Justin's 139 hand views. So show all four as small
+// copies of the live picture with the roads drawn through each, and let the person click the one that lines up.
+// A pick sets the heading only (road kind's tilt/zoom/height, as the road guess) and is kept as a hand view. No paint
+// search runs after it: a narrow re-search after a right-heading click drifted (calbench NOTES.md line 46).
+// Write-up and click counts: local-work/proposals/pick-direction/README.md.
+const pickOn = () => localStorage.getItem('twin:pickPanel') === '1';
+$('twPickOn').checked = pickOn();
+$('twPickOn').onchange = () => {
+  localStorage.setItem('twin:pickPanel', $('twPickOn').checked ? '1' : '0');
+  if (!$('twPickOn').checked) pickClose();
+  else if (tw.cam && !camManual(tw.cam.name)) pickStart(tw.cam);
+};
+const PK = { run: 0, list: null, cam: null, g: null };
+function pickClose() {
+  PK.run++; const was = tw.pick; tw.pick = false; PK.list = null;
+  if (!was) return;   // panel never opened (the setting is off): touch nothing
+  $('twPick').hidden = true; $('twPickGrid').innerHTML = '';
+  aimDraw.key = null; aimDraw();
+}
+function pickRoads(p) {   // the road map's edges and lane lines near the camera (as buildLines), densified to 2 m
+  const out = [], LANE = AC.LANE, net = A.net;
+  const offLine = (pts, off) => pts.map((q, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
+    return [q[0] + (dy / L) * off, q[1] - (dx / L) * off];
+  });
+  for (const e of net.list) {
+    if (!e.pts.some(([x, y]) => Math.hypot(x - p.x, y - p.y) < 170)) continue;
+    const two = /[fr]$/.test(e.id) && net.edges[e.id.slice(0, -1) + (e.id.endsWith('f') ? 'r' : 'f')], nl = e.nl || 1;
+    if (two) { if (e.id.endsWith('f')) out.push(e.pts); out.push(offLine(e.pts, nl * LANE)); }
+    else out.push(offLine(e.pts, (-nl * LANE) / 2), offLine(e.pts, (nl * LANE) / 2));
+  }
+  return out.map((pts) => { const o = [];
+    for (let i = 0; i + 1 < pts.length; i++) { const [ax, ay] = pts[i], [bx, by] = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 2));
+      for (let k = 0; k < n; k++) o.push([ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n]); }
+    o.push(pts[pts.length - 1]); return o; });
+}
+function pickDraw(cv, fr, p, roads) {   // the frame with the roads drawn through pose p
+  cv.width = fr.W; cv.height = fr.H;
+  const g = cv.getContext('2d');
+  g.putImageData(new ImageData(new Uint8ClampedArray(fr.rgba), fr.W, fr.H), 0, 0);
+  g.strokeStyle = '#ffe600'; g.lineWidth = 2; g.beginPath();
+  for (const pts of roads) {
+    let on = false;
+    for (const [x, y] of pts) {
+      const q = Math.hypot(x - p.x, y - p.y) < 170 ? camProj(p, fr.W, fr.H, x, y, 0) : null;
+      if (!q || Math.abs(q.u) > 3 * fr.W || Math.abs(q.v) > 3 * fr.H || q.v < (fr.top || 0)) { on = false; continue; }
+      if (on) g.lineTo(q.u, q.v); else { g.moveTo(q.u, q.v); on = true; }
+    }
+  }
+  g.stroke();
+}
+function pickArrow(p) {   // this direction's arrow on the map (the Show aim layer), while the mouse is over its copy
+  const src = map.getSource && map.getSource('twAim'); if (!src || !A) return;
+  const LL = (x, y) => osmLonLat(A.proj, x, y), c = Math.cos(p.yaw), sn = Math.sin(p.yaw), L = 70, tip = [p.x + c * L, p.y + sn * L];
+  const head = (a) => LL(tip[0] - 14 * Math.cos(p.yaw + a), tip[1] - 14 * Math.sin(p.yaw + a));
+  src.setData(FC([{ type: 'Feature', properties: { k: 'arrow' }, geometry: { type: 'LineString', coordinates: [LL(p.x, p.y), LL(...tip)] } },
+    { type: 'Feature', properties: { k: 'arrow' }, geometry: { type: 'LineString', coordinates: [head(0.45), LL(...tip), head(-0.45)] } }]));
+  aimDraw.key = 'pick';
+}
+const compassOf = (yaw) => Math.round(((90 - (yaw * 180) / Math.PI) % 360 + 360) % 360);
+async function pickStart(c, asked = false) {
+  if (!c) return;
+  const run = ++PK.run, alive = () => PK.run === run && tw.cam === c;
+  tw.pick = true; $('twPick').hidden = false; $('twPickGrid').innerHTML = ''; $('twPickMsg').textContent = 'Loading the roads and the picture...';
+  if (!A || !A.net || !camInArea(c)) { const ok = await ensureCamArea(c); if (!alive()) return;
+    if (!ok || !camInArea(c)) { pickClose(); autoMsg('Could not load the roads around this camera, so there are no directions to pick from.'); return; } }
+  const vE = $('camV');
+  if (!tw.camP && !tw.estP && vE.videoWidth) estimateCam(tw, vE.videoWidth, vE.videoHeight);
+  let fr = null;
+  for (let k = 0; k < 30 && !fr && alive(); k++) { fr = grabFrame(); if (!fr) await new Promise((ok) => setTimeout(ok, 500)); }
+  if (!alive()) return;
+  if (!tw.camP && !tw.estP && vE.videoWidth) estimateCam(tw, vE.videoWidth, vE.videoHeight);
+  const g = toXYp(c.lon, c.lat), L = camPriors(c, A.net, g).slice(0, 4);
+  if (!fr || !L.length) {
+    pickClose();
+    autoMsg(!L.length ? 'No roads close enough to suggest a direction - Point where it looks... sets it by hand.' : 'The video gives no picture to preview - Point where it looks... sets it by hand.');
+    return;
+  }
+  PK.list = L; PK.cam = c; PK.g = g;
+  const roads = pickRoads({ x: g.x, y: g.y });
+  $('twPickMsg').textContent = 'Which one lines up with the picture? Click it. Hover to see its direction on the map.';
+  L.forEach((q, i) => {
+    const p = camPriorPose(c, A.net, g, fr.W, fr.H, i, L); if (!p) return;
+    const box = document.createElement('div'); box.style.cursor = 'pointer';
+    const cv = document.createElement('canvas'); cv.style.width = '100%'; cv.style.display = 'block'; cv.style.border = '2px solid #808080';
+    pickDraw(cv, fr, p, roads);
+    const cap = document.createElement('div'); cap.className = 'note';
+    cap.textContent = `${i + 1}: facing ${compassOf(p.yaw)}° along ${q.road || 'the road'}`;
+    box.append(cv, cap);
+    box.onmouseenter = () => { cv.style.borderColor = '#ffe600'; pickArrow(p); };
+    box.onmouseleave = () => { cv.style.borderColor = '#808080'; aimDraw.key = null; aimDraw(); };
+    box.onclick = () => pickUse(i);
+    $('twPickGrid').append(box);
+  });
+  if (!asked) autoMsg('Pick a direction: click the copy whose roads line up with the picture, or None of these.');
+}
+function pickUse(i) {   // set the picked direction and keep it as a hand view - nothing searched after it
+  const c = PK.cam, L = PK.list, V = $('camV');
+  if (!c || c !== tw.cam || !L || !A || !V.videoWidth) return pickClose();
+  const W = V.videoWidth, H = V.videoHeight, p = camPriorPose(c, A.net, PK.g, W, H, i, L);
+  if (!p) return pickClose();
+  cancelAuto(); pointOpen(false);
+  const fr = grabFrame();
+  if (tw.ptz.held) holdView(false, tw);
+  tw.pairs = []; tw.pins = []; tw.autoP = p; tw.views = []; tw.vi = -1; tw.ptz = newPtz(); tw.alts = null;   // only shown with no hand view: machine views go
+  setCamModel(p, W, H);
+  const v = tw.views[tw.vi]; if (v) { v.manual = true; saveViews(tw); }
+  if (fr) pinView(thumbOf(fr.rgba, fr.W, fr.H, fr.top));
+  pickClose();
+  if (tw.adj) adjSync();
+  autoMsg(`Direction ${i + 1} set (facing ${compassOf(p.yaw)}°) and kept as your view. A bit off? Point where it looks... turns it; Adjust view... for tilt and zoom.`);
+}
+$('twPickNone').onclick = () => { pickClose(); pointOpen(true); };
+$('twPickClose').onclick = () => { pickClose(); autoMsg('Pick a direction closed. Edit > Pick a direction... opens it again.'); };
 // PTZ with marked views: search +-20 deg around each marked view center (tilt aimed at it) instead of the full circle
 async function aimSwings(G, fr, p0, swings) {
   const n = Math.max(1, Math.round(POOL.n / swings.length)), SPAN = 20, D = Math.PI / 180, jobs = [];
@@ -1613,7 +1736,7 @@ function viewCheck(ref, alts, base, th, recent) {
 }
 async function ptzTick(s = tw) {
   const P = s.ptz;
-  if (!s.cam || !s.camP || P.busy || P.gaveUp || s.autoBusy || (s === tw && (tw.calib || tw.adj || tw.move || tw.point || (tw.help && tw.help.mode))) || document.hidden) return;
+  if (!s.cam || !s.camP || P.busy || P.gaveUp || s.autoBusy || (s === tw && (tw.calib || tw.adj || tw.move || tw.point || tw.pick || (tw.help && tw.help.mode))) || document.hidden) return;
   const fr = grabFrame(s); if (!fr) return;
   const th = thumbOf(fr.rgba, fr.W, fr.H, fr.top), dark = lowLight(s.cam, fr);
   if (!P.ref) {
@@ -2014,7 +2137,7 @@ async function autoChain(c) {
 
 // ---------- wiring ----------
 function twinOpenCam(c) {   // called by openCam: load this camera's saved calibration, or ask for help
-  cancelAuto(); autoMsg(''); helpOpen(false); pointOpen(false);
+  cancelAuto(); autoMsg(''); helpOpen(false); pointOpen(false); pickClose();
   stopTwin(); tw.cam = c; camOpShow(); dropPoleTwins(c); tw.pairs = []; tw.pend = null; tw.fit = null; tw.view = null; tw.calib = false;
   tw.camP = tw.autoP = tw.estP = null; tw.pins = []; tw.lines = [];
   // the last camera's picture comes off the map now: left up, it kept its last frame where that camera looks until
@@ -2042,6 +2165,7 @@ function twinOpenCam(c) {   // called by openCam: load this camera's saved calib
       const done = (ok) => { if (tw.cam !== c) return;
         if (ok || !saved.cam) loadCamModel(saved);   // a trim-only save lives in lon/lat: it needs no roads
         else autoMsg('Could not load the roads around this camera - the overlay needs them.');
+        if (ok && pickOn() && !camManual(c.name)) pickStart(c);   // machine aims only: still offer the four directions
       };
       ensureCamArea(c).then(done, () => done(false));
     };
@@ -2049,14 +2173,15 @@ function twinOpenCam(c) {   // called by openCam: load this camera's saved calib
     return;
   }
   if (!saved) {   // first time: calibrate itself from the picture (roads + road paint, then traffic as fallback);
-    autoChain(c);   // Help calibrate stays one click away as the manual path if the chain cannot settle one
+    if (pickOn()) pickStart(c);   // test setting: four direction previews to click instead of the paint search
+    else autoChain(c);   // Help calibrate stays one click away as the manual path if the chain cannot settle one
   }
   if (saved && A) tw.pairs = saved.pairs.map((p) => { const g = toXYp(p.ll[0], p.ll[1]); return { img: p.img, ll: p.ll, gnd: [g.x, g.y] }; });
   const v = $('camV');
   if (tw.pairs.length >= 4) { if (v.videoWidth) refit(); else v.addEventListener('loadedmetadata', refit, { once: true }); }
   else { drawCalPts(); buildProj(); $('twGo').disabled = true; }
 }
-function twinCloseCam() { cancelAuto(); helpOpen(false); moveOpen(false); adjOpen(false); $('twMove').disabled = true; $('twAdj').disabled = true; tw.camP = tw.estP = null; stopTwin(); tw.cam = null; tw.view = null; buildProj(); map.getSource('twPts').setData(FC([])); }
+function twinCloseCam() { pickClose(); cancelAuto(); helpOpen(false); moveOpen(false); adjOpen(false); $('twMove').disabled = true; $('twAdj').disabled = true; tw.camP = tw.estP = null; stopTwin(); tw.cam = null; tw.view = null; buildProj(); map.getSource('twPts').setData(FC([])); }
 $('twCal').onclick = () => {
   tw.calib = !tw.calib; if (tw.calib) { helpOpen(false); moveOpen(false); } $('twCalBox').hidden = !tw.calib;
   if (tw.calib) { $('cam').style.width = '660px'; fitOnScreen($('cam')); stopTwin(); calMsg(); }
