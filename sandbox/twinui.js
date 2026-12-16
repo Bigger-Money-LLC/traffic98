@@ -397,16 +397,19 @@ function loadCamModel(saved, s = tw) {
   // and machine aims made at night or left weak: dropped too, as long as a trustworthy view remains (2026-12-16)
   // (a camera whose only views are night/flipped aims keeps them: one of them may be right, and an empty camera
   // falls back to the road guess, which can't tell up the road from down it - I-66 MM 70.6 EB, 2026-12-16)
+  let dropped = false;
   const wide = (v) => !v.manual && v.cam && v.cam.f && v.W && 2 * Math.atan(v.W / 2 / v.cam.f) > 115 * Math.PI / 180;
   const wideBad = s.views.some((v) => !viewUntrusted(v, s)) ? (v) => viewUntrusted(v, s) : wide;
   if (s.views.some(wideBad)) {
-    if (s.views.some((v) => !wideBad(v))) { const cur = s.views[saved.vi | 0]; s.views = s.views.filter((v) => !wideBad(v)); saved.vi = Math.max(0, s.views.indexOf(cur)); }
+    // the view in use was dropped: no index, so the newest hand view is picked below (not simply the first one:
+    // I-66 MM 72.2 EB came back on its Dec 9 hand view at 39 deg instead of the Dec 11 one at 275, 2026-12-16)
+    if (s.views.some((v) => !wideBad(v))) { const cur = s.views[saved.vi | 0]; s.views = s.views.filter((v) => !wideBad(v)); const k = s.views.indexOf(cur); saved.vi = Math.max(0, k); dropped = k < 0; }
     else { s.views = [{ ...s.views[0], cam: null, auto: null, thumb: null, refs: null }]; saved.vi = 0; }   // nothing trustworthy left: uncalibrated
   }
   s.vi = Math.min(s.views.length - 1, saved.vi == null ? 0 : saved.vi);
   // start from the user's newest hand-made view, not a machine re-aim stacked on top of it; if the camera is
   // pointing somewhere else right now, the PTZ check matches the live picture to the right saved view anyway
-  if (!(s.views[s.vi] && s.views[s.vi].manual)) {
+  if (dropped || !(s.views[s.vi] && s.views[s.vi].manual)) {
     let bi = -1; s.views.forEach((v, i) => { if (v.manual && v.cam && (bi < 0 || (v.t || 0) >= (s.views[bi].t || 0))) bi = i; });
     if (bi >= 0) s.vi = bi;
   }
