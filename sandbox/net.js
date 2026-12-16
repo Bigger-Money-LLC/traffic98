@@ -923,7 +923,10 @@ function stepNet(S) {
 //    looming reflex handles up to emergency braking, so this can't cause a collision), plus room for the follower's
 //    reaction time
 const LC_LOOK = 200, LC_POLITE = 0.3, LC_THR = 0.3, LC_GAP_T = 0.5;
-const lcWin = (c, k) => Math.min(1500, Math.max(250, k * Math.max(150, c.v * 12) + 150));
+// how far ahead a driver starts moving over for a lane end / exit that is k lanes away. Real drivers start at the
+// 1-mile / 1/2-mile signs: ~30 s ahead (800 m at freeway speed) for one lane, ~400 m more per extra lane. The old
+// 12 s/lane window left only ~13% of exiting cars in the exit lane at 600 m and packed every move into the last 400 m
+const lcWin = (c, k) => Math.min(2000, Math.max(250, Math.max(300, c.v * 32) + 400 * (k - 1)));
 function laneChanges(S) {
   const net = S.net;
   for (const c of S.cars) {
@@ -1015,6 +1018,6 @@ function topBlame(S, k = 5) {
     .map(([why, s]) => ({ why, secs: s, share: S.lost ? s / S.lost : 0 }));
 }
 
-if (typeof module !== 'undefined') module.exports = { pickLane, NDEF, lhtAt, buildNet, edgePoint, ringBase, fig8Base, FIG8_ROUTE,
+if (typeof module !== 'undefined') module.exports = { laneEnd, pickLane, NDEF, lhtAt, buildNet, edgePoint, ringBase, fig8Base, FIG8_ROUTE,
   FIG8_NO_BRIDGE, createNetSim, addCar, placeEven, stepNet, netStats, topBlame, nRng, sortEdges, netLeaderOf,
   movesConflict, turnAngle, signalState, edgeDir, laneKey, laneRange, behindInLane, laneOffset, laneAt, LANE_WIDTH };

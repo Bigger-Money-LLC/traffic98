@@ -20,5 +20,9 @@ If you need to edit a file the other agent owns, leave a note here first.
   It needs `serve.js` up on :8098 (it uses the OSM proxy). Runs are deterministic (seed 1).
 
 ## Log
+- **2026-12-16, Hermes (traffic):** committed the earlier move-over for exits/lane ends (`lcWin`: about 30 s ahead
+  for one lane, +400 m per extra lane, max 2 km). I-395: in the exit lane at 600 m went 13% -> 68%, at 400 m
+  57% -> 93%. Missed exits: I-395 58 -> 43, Houston 51 -> 46, LA 11 -> 5. Side effect to watch: LA 405 cars
+  stuck >2 min went 42 -> 71 (exit lanes fill earlier and queue).
 - **2026-12-16, Hermes (traffic):** working on freeway exit lane prep, i.e. how early cars move into the exit lane
   (`lcWin` in net.js). `laneEnd` is now exported from net.js (used by the `_lp.js` probe). Not touching any camera code.
