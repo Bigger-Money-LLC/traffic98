@@ -109,7 +109,7 @@ async function fleetAlign(s) {
     const night = lowLight(c, frC);   // night: road directions only, shown dimmed, nothing saved; tried again by day
     const G = await groundFor(c, g);
     // the headings along its roads first (campose.js); the blind circle only if they don't line up
-    const guided = await aimGuided(G, frC, c, g);
+    const guided = await aimGuided(G, frC, c, g, null, night ? 1.15 : null);   // night: keep the zoom near the road default
     if (night) {
       if (!alive() || A.proj !== proj0) { s.alignTried = false; return done(''); }
       if (guided && guided.r.fit >= 0.45 && !s.camP) setEstimate(scaleCam(guided.r.p, 1 / fr.k), Math.round(fr.W / fr.k), Math.round(fr.H / fr.k), s);

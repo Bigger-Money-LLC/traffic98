@@ -78,7 +78,7 @@ document.querySelector('#cam .window-body').insertAdjacentHTML('beforeend', `
     <input type="range" id="twOp" min="0" max="100" value="75" style="flex:1"><span class="note" id="twOpv" style="width:36px">75%</span></div>
   <div class="row" style="margin-top:4px"><label for="twLinesOp">Traffic lines</label>
     <input type="range" id="twLinesOp" min="0" max="100" value="55" style="flex:1"><span class="note" id="twLinesOpv" style="width:36px">55%</span></div>
-  <div class="row" style="margin-top:4px"><label title="Draws this camera's picture on the map at full strength even when it is dimmed as unsure, with its outline and an arrow for where it points, and says its heading and why it was chosen."><input type="checkbox" id="twShowAim"> Show aim (full strength, outline and arrow)</label></div>`);
+  <div class="row" style="margin-top:4px" title="Every camera's picture on the map at full strength, even when unsure (the status line says so instead), with an outline and an arrow for where the open camera points, its heading and why it was chosen. Untick for the old dimming."><input type="checkbox" id="twShowAim" checked><label for="twShowAim">Show aim (full strength, outline and arrow)</label></div>`);
 $('camV').insertAdjacentHTML('afterend', '<canvas id="twOv" style="position:absolute;pointer-events:none"></canvas>');
 $('camV').parentElement.style.position = 'relative';
 
@@ -883,8 +883,9 @@ function warpGL() {
 // per-camera "Video on map" (0-100, saved per camera; 0 = Off: not drawn, not auto-aligned, not used by live traffic)
 const camOp = (s) => { if (!s || !s.cam) return 75; const v = localStorage.getItem('camOp:' + s.cam.name); return v === null ? 75 : +v; };
 const camOff = (s) => camOp(s) === 0;
-$('twShowAim').checked = localStorage.getItem('twin:showAim') === '1';
-$('twShowAim').onchange = () => { localStorage.setItem('twin:showAim', $('twShowAim').checked ? '1' : '0'); aimDraw.key = null; projDim(tw); lockLine(); };
+$('twShowAim').checked = localStorage.getItem('twin:showAim') !== '0';   // on unless unticked (Justin: dimming hides the misses)
+$('twShowAim').onchange = () => { localStorage.setItem('twin:showAim', $('twShowAim').checked ? '1' : '0'); aimDraw.key = null; projDim(tw);
+  if (window.FLEET) for (const q of FLEET.cams.values()) projDim(q); lockLine(); };
 function camOpShow() { const v = camOp(tw); $('twOp').value = v; $('twOpv').textContent = v ? v + '%' : 'Off'; }
 $('twOp').oninput = () => {
   if (!tw.cam) return;
@@ -896,20 +897,20 @@ $('twOp').oninput = () => {
 };
 // How strongly a ground picture is drawn: dimmed while a possible PTZ move is checked, and while the camera is only
 // placed from the road it is on (estimate, campose.js) rather than lined up with the paint.
-const projOp = (s) => (s === tw && aimShown() ? 1 : s.ptz && s.ptz.held ? 0.35 : s.estP ? 0.55 : 1);
+const projOp = (s) => (aimShown() ? 1 : s.ptz && s.ptz.held ? 0.35 : s.estP ? 0.55 : 1);   // Show aim (default on): never dimmed
 // "Show aim": the open camera's picture at full strength however unsure, with its outline, a heading arrow and,
 // in the status line, its heading in degrees and why that aim is the one in use (2026-12-16, asked for by Justin)
 const aimShown = () => { const b = $('twShowAim'); return !!(b && b.checked); };
 function aimPose(s = tw) { const V = s.view || (s.ptz && s.ptz.held && s.ptz.held.view); return (V && V.pose) || s.camP || s.estP || null; }
 function aimWhy(s = tw) {
   const v = s.camP ? s.views[s.vi] : null, P = s.ptz || {};
-  if (P.lost) return 'a re-aim was refused or unsure; last good view kept';
-  if (P.held) return 'picture changed, checking for a move; last aim kept';
-  if (s.estP && !s.camP) return 'road guess from the map (no saved view)';
+  if (P.lost) return 'LOW CONFIDENCE - a re-aim was refused or unsure; last good view kept';
+  if (P.held) return 'LOW CONFIDENCE - the picture no longer matches this view; it is kept until the camera can be lined up again';
+  if (s.estP && !s.camP) return 'LOW CONFIDENCE - road guess from the map (no saved view)';
   if (!v) return 'not lined up';
   if (v.manual) return 'your hand-set view';
   const how = v.via === 'bank' ? 're-aimed from a saved picture' : v.via === 'paint' ? 'fitted to the road paint' : v.via === 'weak' ? 'weak paint fit' : 'auto calibrated';
-  return how + (viewUntrusted(v, s) ? ' (doubtful: made at night, too wide or facing away from your views)' : '');
+  return (viewUntrusted(v, s) ? 'LOW CONFIDENCE - ' : '') + how + (viewUntrusted(v, s) ? ' (made at night, too wide or facing away from your views)' : '');
 }
 function aimDraw() {
   const src = map.getSource && map.getSource('twAim'); if (!src) return;
@@ -984,7 +985,8 @@ function buildProj(s = tw) {   // (re)make camera s's ground picture; the fleet'
   const V = s.view, geo = projGeom(s, V, s.fit.H);
   if (!geo) return drop();
   const P0 = s.proj, live = P0 && map.getSource(id) && map.getLayer(id), to = V.pose || null;
-  if (live && P0.W === V.W && P0.H === V.H) {   // already on the map: move it rather than make it again
+  const who = s.cam && s.cam.name;   // another camera opened in the window: start fresh, never glide from the last one
+  if (live && P0.W === V.W && P0.H === V.H && P0.who === who) {   // already on the map: move it rather than make it again
     const from = P0.anim ? P0.cur : P0.pose;
     if (from && to && P0.gen === PLANE_GEN && projGlideOK(s) && poseMoved(from, to)) {
       P0.anim = { a: from, b: to, t0: performance.now(), end: geo };   // projAnim slides it there, frame by frame
@@ -996,7 +998,7 @@ function buildProj(s = tw) {   // (re)make camera s's ground picture; the fleet'
   drop();
   const box = geo.box, cv = document.createElement('canvas'), sz = s === tw ? 1024 : 768, ar = (box[2] - box[0]) / (box[3] - box[1]);
   cv.width = ar >= 1 ? sz : Math.round(sz * ar); cv.height = ar >= 1 ? Math.round(sz / ar) : sz;
-  s.proj = { cv, ctx: cv.getContext('2d'), ...geo, t: -1, pose: to, cur: to, gen: PLANE_GEN, W: V.W, H: V.H, anim: null };
+  s.proj = { cv, ctx: cv.getContext('2d'), ...geo, t: -1, pose: to, cur: to, gen: PLANE_GEN, W: V.W, H: V.H, anim: null, who };
   try {
     map.addSource(id, { type: 'canvas', canvas: cv, animate: true, coordinates: projCorners(box) });
     // fades in rather than popping up; later opacity changes (dim / estimate -> lined up) fade the same way
@@ -1368,11 +1370,11 @@ async function aimSwings(G, fr, p0, swings) {
 // looked down; the road name narrows it to a few headings that are all plausible.
 // base: a known position / height / tilt / zoom (a re-aim after a camera move, scaled to the frame): only the heading
 // comes from the roads; without it the start is the road prior's own pose for this kind of camera
-async function aimGuided(G, fr, cam, g, base = null) {
+async function aimGuided(G, fr, cam, g, base = null, zoom = null) {   // zoom: how far the zoom may stray (night: little)
   const net = A && A.net, list = net && typeof camPriors === 'function' ? camPriors(cam, net, g).slice(0, 4) : [];
   const p0 = list.length && (base || camPriorPose(cam, net, g, fr.W, fr.H, 0, list));
   if (!p0) return null;
-  const D = Math.PI / 180, SPAN = 20, n = Math.max(1, Math.round(POOL.n / list.length)), jobs = [], zs = (typeof CAMPOSE !== 'undefined' && CAMPOSE.ZOOM) || 1.6;
+  const D = Math.PI / 180, SPAN = 20, n = Math.max(1, Math.round(POOL.n / list.length)), jobs = [], zs = zoom || (typeof CAMPOSE !== 'undefined' && CAMPOSE.ZOOM) || 1.6;
   for (const c of list) for (let k = 0; k < n; k++) jobs.push(ptzCall({ type: 'aim', G, rgba: fr.rgba, W: fr.W, H: fr.H, top: fr.top,
     p0: { ...p0, yaw: c.yaw + (-SPAN + ((2 * k + 1) * SPAN) / n) * D }, o: { lock: true, yawSpan: Math.ceil(SPAN / n), pitchSpan: 12, zoomSpan: zs } }));
   const rs = await Promise.all(jobs), good = rs.filter((r) => r.ok && r.r);
@@ -1598,7 +1600,7 @@ async function ptzTick(s = tw) {
     const bi = knownView(th, s.vi, s);
     if (bi >= 0) { useView(bi, false, s); holdView(false, s); say(s, 'The camera moved to a view it had before - using that view\'s saved calibration.'); return; }
     if (!s.view && P.held && P.held.view) { s.view = P.held.view; buildProj(s); }   // back on the map, dimmed
-    if (!P.darkSaid) { P.darkSaid = true; say(s, 'The picture changed, but it is too dark to line the camera up again - keeping the last good calibration (dimmed) until there is light.'); }
+    if (!P.darkSaid) { P.darkSaid = true; say(s, 'The picture changed, but it is too dark to line the camera up again - keeping the last good calibration ' + (aimShown() ? '(low confidence)' : '(dimmed)') + ' until there is light.'); }
     return;
   }
   P.darkSaid = false;
@@ -1714,7 +1716,7 @@ function lockLine() {
   const el = $('twLock'); if (!el) return;
   const v = tw.cam && tw.camP ? tw.views[tw.vi] : null, P = tw.ptz || {};
   let m = '';
-  if (tw.cam && tw.camP && P.held) m = tw.view ? 'Aim: the picture changed - checking whether the camera moved (overlay dimmed).' : 'Aim: the camera moved - overlay paused while it is re-aimed.';
+  if (tw.cam && tw.camP && P.held) m = tw.view ? 'Aim: the picture changed - checking whether the camera moved' + (aimShown() ? '.' : ' (overlay dimmed).') : 'Aim: the camera moved - overlay paused while it is re-aimed.';
   else if (v && v.manual) m = 'Aim: set by hand.';
   else if (v && v.via === 'bank') m = 'Aim: re-aimed from a saved picture of this camera (checked to a fraction of a degree).';
   else if (v && v.via === 'paint') m = 'Aim: fitted to the road paint after a camera move - Adjust view... if it looks off.';
@@ -1885,7 +1887,7 @@ async function autoChain(c) {
     const G = await groundFor(c, g);
     if (!alive()) return;
     // step 1a: only the headings along the roads at the camera; a good fit there is taken without the blind circle
-    guided = await aimGuided(G, frC, c, g);
+    guided = await aimGuided(G, frC, c, g, null, night ? 1.15 : null);   // night: the paint score widens a guess past the road (I-395 MM 3.9 NB)
     if (!alive()) return;
     if (guided) { all.push(...guided.all); best = guided; }
     if (guided && guided.r.fit < 0.45) step(`Auto-calibrating: the roads' directions did not line up well enough (${Math.round(guided.r.fit * 100)}%) - searching all the way round...`);
