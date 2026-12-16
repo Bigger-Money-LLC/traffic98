@@ -1,6 +1,6 @@
-// Drive mode: follow the phone's GPS. The map rides along heading-up with you low on the screen, so what loads and
-// simulates (map.html auto-load, around the map center) is the road AHEAD of you; the camera window keeps showing
-// the nearest live camera ahead; the drive bar says where the sim has traffic backing up ahead.
+// Drive mode: follow the phone's GPS. The map rides along heading-up with you low on the screen and the camera window
+// keeps showing the nearest live camera ahead. Video only: no traffic sim, no road loading, no camera pictures put on
+// the map (Justin: drive mode is for the cameras; the sim and projection only cost a phone memory).
 // Needs https (GitHub Pages) or localhost: browsers only give GPS to secure pages.
 const DRIVE = {
   on: false, camAuto: (typeof window === 'undefined' ? '1' : localStorage.getItem('t98:driveCam') ?? '1') === '1', watch: null, fix: null, head: null, hold: 0, camI: -1, camT: 0, lastEase: 0, autoKm0: null,
@@ -81,9 +81,6 @@ if (typeof window !== 'undefined') {
     if (!f) parts.push('<b>Drive mode</b> - waiting for GPS...');
     else {
       parts.push(`<b>Drive</b> ${fmtV(f.v || 0)}`);
-      const hz = DRIVE.hazard;
-      parts.push(hz ? `<span style="color:#a00000"><b>Slow ahead</b> ${fmtD(hz.d)}${hz.name ? ' on ' + esc(hz.name) : ''} (sim: ${hz.n} cars backed up)</span>`
-        : (S && A ? 'Sim: no backups ahead' : 'Loading roads ahead...'));
       if (!DRIVE.camAuto) parts.push('Auto camera off');
       else if (DRIVE.routeCam) parts.push(`Route cam #${DRIVE.routeCam.n} ${fmtD(DRIVE.routeCam.d)} ahead on route`);
       else if (DRIVE.routeCam === null) parts.push('No more cameras on your route');
@@ -111,10 +108,7 @@ if (typeof window !== 'undefined') {
     const h = map.getCanvas().clientHeight, now = Date.now();
     DRIVE.lastEase = now;
     DRIVE.easing = true;
-    // and never so far out that the view is over the auto-load size (then nothing would load)
-    const side = Math.max(map.getCanvas().clientWidth, h), km = (AUTO.km || 3) * 0.85;
-    const zMin = Math.log2((40075016 * Math.cos(f.lat * D2R) * side) / (512 * km * 1000));
-    map.easeTo({ center: [f.lon, f.lat], zoom: Math.max(driveZoom(f.v), zMin), pitch: 50, bearing: f.head ?? map.getBearing(),
+    map.easeTo({ center: [f.lon, f.lat], zoom: driveZoom(f.v), pitch: 50, bearing: f.head ?? map.getBearing(),
       offset: [0, h * 0.28], duration: force ? 800 : 950, easing: (t) => t });
     map.once('moveend', () => { DRIVE.easing = false; });
   }
@@ -161,8 +155,7 @@ if (typeof window !== 'undefined') {
     if (e.code === 1) driveStop();
   }
 
-  // nearest camera ahead -> the camera window. Only cameras inside the simulated area (or about to be): opening one
-  // outside it would load a second area and fight the auto-load around the road ahead.
+  // nearest camera ahead -> the camera window (view-only: nothing loads for it)
   const camDead = (i) => typeof CAMDEAD !== 'undefined' && CAMDEAD.has(i);   // map.html: feed was dead this session
   function camTick() {
     const f = DRIVE.fix;
@@ -177,7 +170,7 @@ if (typeof window !== 'undefined') {
       return;
     }
     DRIVE.routeCam = undefined;
-    const inArea = (i) => !camDead(i) && (!A || !A.base || typeof camInArea !== 'function' || camInArea({ lon: CAMS[i][0], lat: CAMS[i][1] }));
+    const inArea = (i) => !camDead(i);
     const cur = Date.now() - DRIVE.camT < DRIVE.CAM_HOLD && DRIVE.camI >= 0 ? DRIVE.camI : -1;
     const keep = cur >= 0 ? pickCam(CAMS, f, cur, { ...DRIVE, SWITCH: 0 }, inArea) : -1;   // hold time: keep it unless it dropped out
     const i = keep >= 0 ? keep : pickCam(CAMS, f, DRIVE.camI, DRIVE, inArea);
@@ -186,56 +179,27 @@ if (typeof window !== 'undefined') {
       return;
     }
     DRIVE.camI = i; DRIVE.camT = Date.now();
-    openCamAt(i);
-  }
-
-  // where does the sim have traffic backing up on your side of the road, ahead of you? Per road piece, a ~40 s running
-  // count of cars going under a third of the limit, the same way you are going. Red lights make short queues that
-  // come and go; a backup that stays shows as a high count.
-  function hazardTick() {
-    const f = DRIVE.fix;
-    if (!f || f.head === null || !S || !A || !A.proj) { DRIVE.hazard = null; return; }
-    const P = A.proj, ux = (f.lon - P.lon0) * P.kx, uy = (f.lat - P.lat0) * P.ky;
-    const hx = Math.sin(f.head * D2R), hy = Math.cos(f.head * D2R), now = {};
-    for (const c of S.cars) {
-      const id = c.route[c.ri], e = S.net.edges[id];
-      if (!e) continue;
-      const q = edgePoint(e, Math.min(c.s, e.len));
-      if (Math.cos(q.th) * hx + Math.sin(q.th) * hy < 0.7) continue;   // not going your way
-      const dx = q.x - ux, dy = q.y - uy, along = dx * hx + dy * hy, side = Math.abs(dx * hy - dy * hx);
-      if (along < 30 || along > DRIVE.HAZ_M || side > 120 + along * 0.15) continue;
-      const slow = c.v < 0.33 * (e.vmax || S.p.vmax);
-      const r = (now[id] ||= { n: 0, d: Infinity });
-      if (slow) { r.n++; r.d = Math.min(r.d, along); }
-    }
-    const A2 = 0.05;   // sampled every 2 s -> ~40 s memory
-    for (const id in DRIVE.slow) if (!now[id]) { DRIVE.slow[id].n *= 1 - A2; if (DRIVE.slow[id].n < 0.1) delete DRIVE.slow[id]; }
-    let best = null;
-    for (const id in now) {
-      const r = (DRIVE.slow[id] ||= { n: 0, d: now[id].d });
-      r.n = r.n * (1 - A2) + now[id].n * A2; if (now[id].d < Infinity) r.d = now[id].d;
-      if (r.n >= DRIVE.HAZ_CARS && r.d < Infinity && (!best || r.d < best.d)) best = { d: r.d, n: Math.round(r.n), name: S.net.edges[id].name || '' };
-    }
-    DRIVE.hazard = best;
+    openCamAt(i, true);
   }
 
   async function driveStart() {
     if (!('geolocation' in navigator)) return winMsg('Drive mode', 'This browser has no GPS / location support.');
     if (!window.isSecureContext) return winMsg('Drive mode', 'Browsers only give your location to secure pages. Open Traffic98 from its https:// address (the phone link) or from localhost.');
     if (!localStorage.getItem('t98:driveOk')) {
-      winMsg('Drive mode', `The map follows your GPS, simulates the roads ahead and shows the nearest live traffic camera ahead.<br><br>
+      winMsg('Drive mode', `The map follows your GPS and shows the nearest live traffic camera ahead.<br><br>
         <b>For passengers, or a phone in a mount glanced at like a nav app.</b> Don't watch camera video while driving.<br><br>
         Your location stays on this phone: it is only used to move the map (nothing is sent or saved).`);
       localStorage.setItem('t98:driveOk', '1');
     }
     document.body.classList.add('driving');   // phone CSS: camera sheet = just a big video
     DRIVE.on = true; DRIVE.fix = null; DRIVE.fixC = null; DRIVE.anchor = null; DRIVE.hold = 0; DRIVE.camI = -1; DRIVE.slow = {}; DRIVE.hazard = null;
-    if (!AUTO.km) { DRIVE.autoKm0 = 0; AUTO.km = 3; }   // drive mode needs auto-load (not saved: back to Off on Stop)
+    DRIVE.autoKm0 = AUTO.km; AUTO.km = 0;   // no road loading while driving (not saved: back on Stop)
+    if (map.getSource('cars')) map.getSource('cars').setData(FC([]));   // the sim is paused: don't leave frozen cars on screen
     if (!$d('vCams').checked) { $d('vCams').checked = true; $d('vCams').onchange(); }
     if (typeof PHONE === 'function' && PHONE() && !$d('ctlBody').hidden) $d('minCtl').click();   // phone: the map needs the screen
     bar.hidden = false; driveMsg();
     DRIVE.watch = navigator.geolocation.watchPosition(onFix, onErr, { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 });
-    DRIVE.iv = setInterval(() => { hazardTick(); autoCheck(); driveMsg(); }, 2000);   // map moveend debounce never settles while following
+    DRIVE.iv = setInterval(driveMsg, 2000);
     try { DRIVE.lock = navigator.wakeLock ? await navigator.wakeLock.request('screen') : null; } catch (e) { DRIVE.lock = null; }
   }
   function driveStop() {

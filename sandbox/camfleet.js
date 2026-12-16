@@ -139,6 +139,7 @@ function fleetDrop(i) {
   if (s.v) { s.v.removeAttribute('src'); s.v.load(); s.v.remove(); }
 }
 function fleetPick() {   // which cameras should be attached now (nearest the middle of the screen first)
+  if (driveOn()) return [];   // drive mode: camera video in the window only, nothing put on the map
   if (!CAMS || !$('vCams').checked || (AUTO.km ? !autoOn() : map.getZoom() < FLEET.ZOOM)) return [];
   const b = map.getBounds(), c = map.getCenter(), k = Math.cos((c.lat * Math.PI) / 180), out = [];
   CAMS.forEach(([lo, la, kind], i) => {
