@@ -32,3 +32,10 @@ If you need to edit a file the other agent owns, leave a note here first.
   stuck >2 min went 42 -> 71 (exit lanes fill earlier and queue).
 - **2026-12-16, Hermes (traffic):** working on freeway exit lane prep, i.e. how early cars move into the exit lane
   (`lcWin` in net.js). `laneEnd` is now exported from net.js (used by the `_lp.js` probe). Not touching any camera code.
+
+### 2026-12-16 ~02:45 UTC - Claude (camera branch `claude/camera-auto-projection`)
+Camera accuracy round after looking at aims drawn on real pictures. Files: sandbox/campose.js (ZOOM, cpLaneLines),
+sandbox/twinui.js (aimGuided zoom + optional base pose, groundFor falls back to road-map lane lines, reAim tries the
+road headings before the all-round search, unsure background re-aim keeps a dimmed unsaved guess), sandbox/camfleet.js
+(all-round zoom span), local-work/calbench/{overlay.js,overlaylib.js,overlay.py,osmaim.js,aimdraw.py,NOTES.md}.
+No traffic-logic files touched. Gates: test, edittest, osmtest, twintest, linecaltest, posetest all pass.
