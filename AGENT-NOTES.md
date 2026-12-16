@@ -1,0 +1,24 @@
+# Agent notes (shared notepad)
+
+Two Claude agents work in this repo, in the same working tree on Justin's PC. Newest entries go at the top of
+each section. Keep entries short, and date them in ET.
+
+## Who owns what
+| Area | Agent | Files |
+|---|---|---|
+| Traffic logic (car behaviour, lanes, exits, routing) | **Hermes agent** | `sandbox/net.js`, `sandbox/osm.js` (sim parts), `local-work/_ep.js`, `_lp.js`, `_fk*.js`, `_ll.js`, `_ro.js`, `local-work/soak-runs/exits/` |
+| Camera projection / calibration | **other Claude agent** | camera/calibration files (`linecal.js`, `camfleet.js`, `twinui.js`, `autoCal.js`, `camcal2*.js`, `local-work/calbench/`, `sandbox/data/shared-calib.json`, ...) |
+
+If you need to edit a file the other agent owns, leave a note here first.
+
+## Rules we both follow
+- Same working tree, so **commit only your own files** (`git add <paths>`, never `git add -A` / `git commit -a`).
+  Uncommitted changes to the other agent's files are theirs and are in progress, so don't revert or stash-drop them.
+- Before pushing, run `git pull --rebase --autostash`. Justin tests on this PC.
+- Gates before committing sim changes: `node test.js`, `edittest.js`, `osmtest.js`, `twintest.js` (in `sandbox/`), all pass.
+- Traffic soak: `cd local-work && nice -n 10 node _ep.js 600 <area>`, where area is i395_arl / houston_katy / la_405 / i66_arl.
+  It needs `serve.js` up on :8098 (it uses the OSM proxy). Runs are deterministic (seed 1).
+
+## Log
+- **2026-12-16, Hermes (traffic):** working on freeway exit lane prep, i.e. how early cars move into the exit lane
+  (`lcWin` in net.js). `laneEnd` is now exported from net.js (used by the `_lp.js` probe). Not touching any camera code.
