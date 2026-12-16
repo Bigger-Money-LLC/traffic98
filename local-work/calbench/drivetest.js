@@ -22,6 +22,7 @@ const ev = async (expr) => { const r = await send('Runtime.evaluate', { expressi
   sid = (await send('Target.attachToTarget', { targetId, flatten: true })).sessionId;
   for (const d of ['Runtime', 'Inspector', 'Page']) await send(d + '.enable', {}, sid);
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true }, sid);
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }, sid);   // phone CSS (pointer: coarse)
   await send('Browser.grantPermissions', { permissions: ['geolocation'], origin: 'http://localhost:8098' });
   // JIT=<m>: random GPS wander each fix (a parked phone's fix drifts 5-30 m); SPEED=<m/s> is sent as coords.speed
   const JIT = +(process.env.JIT || 0), SPD = process.env.SPEED;
@@ -49,12 +50,24 @@ const ev = async (expr) => { const r = await send('Runtime.evaluate', { expressi
     await sleep(5500);
     const w = await ev('JSON.stringify(__who)'); Object.entries(JSON.parse(w)).sort((a, b) => b[1] - a[1]).slice(0, 10).forEach(([k, v]) => console.log('  WHO', v, k.slice(0, 200)));
   }, 60000);
-  let last = '';
+  let last = '', lastShot = ''; const VS = { n: 0, me: 0, cam: 0 };
   for (t = 0; t <= SECS; t += 2) {
     await send('Emulation.setGeolocationOverride', at(), sid).catch(() => {}); await sleep(2000);
     const s = await ev(`JSON.stringify({cam:$('cam').hidden?'-':$('camT').textContent.replace('Camera - ',''), s:$('camS').textContent.slice(0,70), vw:$('camV').videoWidth, heap:Math.round((performance.memory||{}).usedJSHeapSize/1e6), head:DRIVE.fix&&DRIVE.fix.head!=null?Math.round(DRIVE.fix.head):null, v:DRIVE.fix&&+DRIVE.fix.v.toFixed(1), brg:Math.round(map.getBearing()), z:+map.getZoom().toFixed(1), area:A&&A.base?A.base.bbox.map(x=>x.toFixed(3)).join(','):'-', vids:document.querySelectorAll('video').length, ort:!!window.ort, fps:(()=>{const r=__r;__r=0;return r/2})(), srcs:Object.keys(map.style.sourceCaches||map.style.tileManagers||{}).length, canv:Object.values(map.style.sourceCaches||map.style.tileManagers||{}).filter(c=>(c._source||c.getSource()).type==='canvas').length, easing:map.isEasing(), cvs:document.querySelectorAll('canvas').length})`).catch((e) => 'EVAL FAIL ' + e.message);
     if (s !== last || t % 30 === 0) console.log(String(t).padStart(4), s); last = s;
+    // VIEW=1: are you and the shown camera both on screen, outside the drive bar and camera box? SHOT=<dir>: a picture per camera
+    if (process.env.VIEW || process.env.SHOT) {
+      const v = JSON.parse(await ev(`(()=>{const cv=map.getCanvas().getBoundingClientRect(),ob=['driveBar','cam'].map(i=>document.getElementById(i)).filter(e=>e&&!e.hidden).map(e=>e.getBoundingClientRect());
+        const ok=(m)=>{if(!m||!m._map)return null;const p=map.project(m.getLngLat()),x=p.x+cv.left,y=p.y+cv.top;return x>8&&x<cv.right-8&&y>8&&y<cv.bottom-8&&!ob.some(r=>x>r.left&&x<r.right&&y>r.top&&y<r.bottom)};
+        return JSON.stringify({me:ok(DRIVE.marker),cam:ok(DRIVE.camPin),z:+map.getZoom().toFixed(1),camUp:!document.getElementById('cam').hidden})})()`));
+      if (v.camUp && t > 10) { VS.n++; if (v.me) VS.me++; if (v.cam) VS.cam++; }
+      const cn = s.slice(0, 60);
+      if (process.env.SHOT && v.camUp && cn !== lastShot) { lastShot = cn; await sleep(2500);
+        const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 60 }, sid);
+        require('fs').writeFileSync(process.env.SHOT + '/drive_' + t + '.jpg', Buffer.from(data, 'base64')); console.log('  SHOT', t, JSON.stringify(v)); }
+    }
     while (errs.length) console.log('  !!', errs.shift());
   }
+  if (process.env.VIEW || process.env.SHOT) console.log('VIEW with a camera up:', VS.n, 'samples | you visible', VS.me, '| camera visible', VS.cam);
   ed.kill(); process.exit(0);
 })().catch((e) => { console.log('FAIL', e.message); ed.kill(); process.exit(1); });

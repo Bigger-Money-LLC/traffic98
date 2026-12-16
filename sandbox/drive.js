@@ -102,14 +102,56 @@ if (typeof window !== 'undefined') {
     return DRIVE.marker;
   }
 
+  // the shown camera's own pin (the camera icons are small and easy to lose next to the video)
+  function camPin() {
+    if (DRIVE.camPin) return DRIVE.camPin;
+    const el = document.createElement('div');
+    el.style.cssText = 'width:30px;height:30px;pointer-events:none';
+    el.innerHTML = '<svg viewBox="0 0 30 30" width="30" height="30"><circle cx="15" cy="15" r="13" fill="#d00000" stroke="#fff" stroke-width="3"/>'
+      + '<rect x="7" y="11" width="11" height="9" rx="1.5" fill="#fff"/><path d="M18 14 L23 11 L23 20 L18 17 Z" fill="#fff"/></svg>';
+    DRIVE.camPin = new maplibregl.Marker({ element: el });
+    return DRIVE.camPin;
+  }
+  const shownCam = () => (DRIVE.camI >= 0 && CAMS && CAMS[DRIVE.camI] && !$d('cam').hidden ? CAMS[DRIVE.camI] : null);
+  // what the drive bar and the camera box cover: the map is laid out in the rest of the screen. Wide boxes cover the top
+  // or bottom, narrow ones (a desktop camera window) a side; always leave at least 40% of the map free.
+  function freePad() {
+    const cv = map.getCanvas().getBoundingClientRect(), pad = { top: 0, bottom: 0, left: 0, right: 0 };
+    for (const id of ['driveBar', 'cam']) {
+      const el = $d(id); if (!el || el.hidden) continue;
+      const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
+      if (r.width > cv.width * 0.5) {
+        if ((r.top + r.bottom) / 2 < cv.top + cv.height / 2) pad.top = Math.max(pad.top, r.bottom - cv.top);
+        else pad.bottom = Math.max(pad.bottom, cv.bottom - r.top);
+      } else if ((r.left + r.right) / 2 < cv.left + cv.width / 2) pad.left = Math.max(pad.left, r.right - cv.left);
+      else pad.right = Math.max(pad.right, cv.right - r.left);
+    }
+    const fit = (a, b, n) => { const k = Math.min(1, (n * 0.6) / Math.max(1, pad[a] + pad[b])); pad[a] = Math.round(pad[a] * k); pad[b] = Math.round(pad[b] * k); };
+    fit('top', 'bottom', cv.height); fit('left', 'right', cv.width);
+    return pad;
+  }
   function follow(force) {
     const f = DRIVE.fix;
     if (!f || (!force && Date.now() < DRIVE.hold)) return;
-    const h = map.getCanvas().clientHeight, now = Date.now();
-    DRIVE.lastEase = now;
+    const cv = map.getCanvas(), pad = freePad(), fw = cv.clientWidth - pad.left - pad.right, fh = cv.clientHeight - pad.top - pad.bottom;
+    const bearing = f.head ?? map.getBearing(), cam = shownCam();
+    DRIVE.lastEase = Date.now();
     DRIVE.easing = true;
-    map.easeTo({ center: [f.lon, f.lat], zoom: driveZoom(f.v), pitch: 50, bearing: f.head ?? map.getBearing(),
-      offset: [0, h * 0.28], duration: force ? 800 : 950, easing: (t) => t });
+    if (cam) {
+      // a camera is up: zoom out to show you AND the camera (flat, heading-up), in the part of the map that's not covered
+      camPin().setLngLat([cam[0], cam[1]]); if (!DRIVE.camPin._map) DRIVE.camPin.addTo(map);
+      const k = Math.cos(f.lat * D2R), dx = (cam[0] - f.lon) * 111320 * k, dy = (cam[1] - f.lat) * 110574;
+      const b = bearing * D2R, sx = Math.abs(dx * Math.cos(b) - dy * Math.sin(b)), sy = Math.abs(dx * Math.sin(b) + dy * Math.cos(b));
+      const M = 50;   // px kept clear around the two pins
+      const scale = Math.min((fw - 2 * M) / Math.max(sx, 1), (fh - 2 * M) / Math.max(sy, 1));   // px per m
+      const zoom = Math.max(9, Math.min(driveZoom(f.v), Math.log2((40075016 * k * scale) / 512)));
+      map.easeTo({ center: [(f.lon + cam[0]) / 2, (f.lat + cam[1]) / 2], zoom, pitch: 0, bearing, padding: pad,
+        duration: force ? 800 : 950, easing: (t) => t });
+    } else {
+      if (DRIVE.camPin) DRIVE.camPin.remove();
+      map.easeTo({ center: [f.lon, f.lat], zoom: driveZoom(f.v), pitch: 50, bearing, padding: pad,
+        offset: [0, fh * 0.28], duration: force ? 800 : 950, easing: (t) => t });
+    }
     map.once('moveend', () => { DRIVE.easing = false; });
   }
 
@@ -166,7 +208,7 @@ if (typeof window !== 'undefined') {
     if (rn !== undefined) {
       DRIVE.routeCam = rn;
       if (!rn || camDead(rn.i)) { if (DRIVE.camI >= 0) { DRIVE.camI = -1; closeCam(); } return; }
-      if (rn.i !== DRIVE.camI) { DRIVE.camI = rn.i; DRIVE.camT = Date.now(); openCamAt(rn.i, true); }
+      if (rn.i !== DRIVE.camI) { DRIVE.camI = rn.i; DRIVE.camT = Date.now(); openCam(rn.i); }
       return;
     }
     DRIVE.routeCam = undefined;
@@ -175,11 +217,15 @@ if (typeof window !== 'undefined') {
     const keep = cur >= 0 ? pickCam(CAMS, f, cur, { ...DRIVE, SWITCH: 0 }, inArea) : -1;   // hold time: keep it unless it dropped out
     const i = keep >= 0 ? keep : pickCam(CAMS, f, DRIVE.camI, DRIVE, inArea);
     if (i === DRIVE.camI || i < 0) {
-      if (i < 0 && DRIVE.camI >= 0 && camScore(CAMS[DRIVE.camI], f) === Infinity) { DRIVE.camI = -1; closeCam(); }   // it's behind you now: no stale feed
+      if (i < 0 && DRIVE.camI >= 0 && camScore(CAMS[DRIVE.camI], f) === Infinity) { DRIVE.camI = -1; closeCam(); follow(true); }   // it's behind you now: no stale feed
       return;
     }
     DRIVE.camI = i; DRIVE.camT = Date.now();
-    openCamAt(i, true);
+    openCam(i);
+  }
+  // open it, then reframe you + the camera once the box is up and again once the video has sized it
+  function openCam(i) {
+    Promise.resolve(openCamAt(i, true)).finally(() => { if (DRIVE.on && DRIVE.camI === i) { follow(true); setTimeout(() => DRIVE.on && follow(true), 1500); } });
   }
 
   async function driveStart() {
@@ -209,6 +255,8 @@ if (typeof window !== 'undefined') {
     DRIVE.watch = null; clearInterval(DRIVE.iv);
     if (DRIVE.autoKm0 !== null) { AUTO.km = DRIVE.autoKm0; DRIVE.autoKm0 = null; }
     if (DRIVE.marker) DRIVE.marker.remove();
+    if (DRIVE.camPin) DRIVE.camPin.remove();
+    map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, pitch: 0, duration: 300 });   // the map's own layout back
     if (DRIVE.lock) { DRIVE.lock.release().catch(() => {}); DRIVE.lock = null; }
     bar.hidden = true;
   }
@@ -221,7 +269,7 @@ if (typeof window !== 'undefined') {
     driveMsg();
   };
   $d('drvStop').onclick = driveStop;
-  $d('drvCam').onclick = () => { driveCamToggle(); if (!DRIVE.camAuto && DRIVE.camI >= 0) { DRIVE.camI = -1; closeCam(); } };
+  $d('drvCam').onclick = () => { driveCamToggle(); if (!DRIVE.camAuto && DRIVE.camI >= 0) { DRIVE.camI = -1; closeCam(); follow(true); } };
   // a home-screen shortcut / bookmark to map.html?drive opens straight into drive mode
   if (/[?&]drive\b/.test(location.search)) setTimeout(() => fab.onclick(), 1500);
   $d('drvRe').onclick = () => { DRIVE.hold = 0; follow(true); driveMsg(); };
