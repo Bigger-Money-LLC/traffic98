@@ -96,9 +96,15 @@ function tripLots(net, bld, proj, city) {
 function tripSetup(S, lots, laneFlow) {
   const net = S.net, idx = {}, B = borderNodes(net);
   net.list.forEach((e, i) => (idx[e.id] = i));
-  // successors allowed (no U-turn back to the node just left), reversed for the tables
+  // successors allowed, reversed for the tables. No U-turns, same rule as osmRoute: never back to the node just left,
+  // and no hairpin over ~150 deg (a divided road's split or a ramp tip: southbound Ohio Dr NW was turning back north
+  // where it splits at the Potomac Fwy). Only when every exit is a hairpin (OSM drew a sharp bend) go by nodes.
   const prev = net.list.map(() => []), next = net.list.map(() => []);
-  for (const e of net.list) for (const o of net.outs[e.to] || []) if (net.edges[o].to !== e.from) { prev[idx[o]].push(idx[e.id]); next[idx[e.id]].push(idx[o]); }
+  for (const e of net.list) {
+    const outs = (net.outs[e.to] || []).filter((o) => net.edges[o].to !== e.from);
+    const ok = outs.filter((o) => Math.abs(turnAngle(net, e.id, o)) < 2.6);
+    for (const o of ok.length ? ok : outs) { prev[idx[o]].push(idx[e.id]); next[idx[e.id]].push(idx[o]); }
+  }
   const mid = (e) => edgePoint(e, e.len / 2);
   const cells = new Map();
   for (const id in lots.w) {
