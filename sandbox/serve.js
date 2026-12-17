@@ -60,10 +60,11 @@ async function live(bbox) {
 }
 
 const OSM_HOSTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
-const OSM_DIR = path.join(ROOT, 'data', 'osmcache'), OSM_DAYS = 14;
+const OSM_DIR = path.join(ROOT, 'data', 'osmcache'), OSM_DAYS = 30;   // same as the map page's browser cache
 async function osm(bbox, bld) {
-  let q = osmQuery(bbox);
-  if (bld) q = q.replace('out body;', 'out body;way["building"](' + bbox.join(',') + ');out geom;');
+  // bld: 0 roads, 1 roads + buildings, 2 buildings only (the map page asks for roads and buildings as separate grid squares)
+  let q = bld === 2 ? `[out:json][timeout:90];way["building"](${bbox.join(',')});out geom;` : osmQuery(bbox);
+  if (bld === 1) q = q.replace('out body;', 'out body;way["building"](' + bbox.join(',') + ');out geom;');
   const f = path.join(OSM_DIR, crypto.createHash('sha1').update(q).digest('hex').slice(0, 16) + '.json');
   if (fs.existsSync(f) && Date.now() - fs.statSync(f).mtimeMs < OSM_DAYS * 864e5) return { hit: true, body: fs.readFileSync(f) };
   // public servers are often full (429/502/504) or a mirror's database is down (200 with an error page):
@@ -235,7 +236,7 @@ if (u.pathname === '/snap' && req.method === 'POST') {
 if (u.pathname === '/osm') {
       const bbox = (u.searchParams.get('bbox') || '').split(',').map(Number);
       if (bbox.length !== 4 || bbox.some(isNaN) || bbox[2] - bbox[0] > 0.1 || bbox[3] - bbox[1] > 0.1) { res.writeHead(400); return res.end('bbox=s,w,n,e (max 0.1 deg)'); }
-      const o = await osm(bbox, u.searchParams.get('bld') === '1');
+      const o = await osm(bbox, +u.searchParams.get('bld') || 0);
       res.writeHead(200, { 'Content-Type': 'application/json', 'X-Cache': o.hit ? 'hit' : 'miss' });
       return res.end(o.body);
     }

@@ -944,33 +944,25 @@ async function loadCity(saved) {
   const dLat = side / 2 / 110.6, dLon = side / 2 / (111.3 * Math.cos((c.lat * Math.PI) / 180));
   const bbox = saved ? saved.bbox : [c.lat - dLat, c.lng - dLon, c.lat + dLat, c.lng + dLon].map((v) => +v.toFixed(4));
   const name = saved ? saved.name : `Region ${Math.round(side)} km around ${c.lat.toFixed(3)}, ${c.lng.toFixed(3)}`;
-  const [s, w, n, e] = bbox, st = 0.095, els = new Map(), tiles = [];
-  for (let a = s; a < n - 1e-9; a += st) for (let b = w; b < e - 1e-9; b += st)
-    tiles.push([a, b, Math.min(a + st, n), Math.min(b + st, e)].map((v) => +v.toFixed(4)));
+  const [s, w, n, e] = bbox;
+  // one region at a time: two building at once (a button press while the last region was still coming back after a
+  // reload) ran the tab out of memory
+  if (CITY.loading) return;
+  CITY.loading = true;
   $('busy').hidden = false;
   try {
-    // the OSM server takes at most 0.1 deg a request: the region in tiles, 3 at a time (first load ~30 s a tile, then cached)
-    let next = 0, done = 0;
-    const msg = () => { $('busyMsg').textContent = `Loading ${name} from OpenStreetMap... ${done}/${tiles.length} pieces`; };
-    msg();
-    await Promise.all([0, 1, 2].map(async () => {
-      while (next < tiles.length) {
-        const j = await overpass(tiles[next++], false);
-        for (const x of j.elements) if (x.type === 'node' || (x.tags && x.tags.highway)) els.set(x.type + x.id, x);
-        done++; msg();
-      }
-    }));
-    $('busyMsg').textContent = `Building the road network (${els.size.toLocaleString()} map elements)...`;
+    const osm = await osmLoad(bbox, { progress: osmMsg(`Loading ${name} from OpenStreetMap`) });
+    $('busyMsg').textContent = `Building the road network (${osm.roads.length.toLocaleString()} map elements)...`;
     await new Promise((r) => setTimeout(r, 50));
     await mapReady;
-    if (![...els.values()].some((x) => x.type === 'way')) throw new Error('No drivable roads in this view.');
-    loadArea({ name, bbox, osm: { elements: [...els.values()] }, buildings: [], city: true });
+    if (!osm.roads.some((x) => x.type === 'way')) throw new Error('No drivable roads in this view.');
+    loadArea({ name, bbox, osm: { elements: osm.roads }, buildings: [], city: true });
     if (saved && Array.isArray(saved.edits) && saved.edits.length) { A.edits = saved.edits; rebuild(); }
     if (!saved) map.fitBounds([[w, s], [e, n]], { duration: 0 });
   } catch (err) {
     console.error(err); $('busyMsg').textContent = 'Could not load the region: ' + err.message;
     setTimeout(() => { $('busy').hidden = true; }, 6000);
-  }
+  } finally { CITY.loading = false; }
 }
 $('cityBtn').onclick = () => loadCity();
 
@@ -1391,12 +1383,13 @@ async function loadBox(bbox, name, quiet = false) {   // quiet: auto-load while 
   if (!quiet) { $('busy').hidden = false; $('busyMsg').textContent = 'Loading roads from OpenStreetMap...'; }
   try {
     const t0 = performance.now();
-    const osm = await overpass(bbox, km2 < 4);   // buildings only for a neighbourhood: thousands of them otherwise
-    console.log(`OSM ${km2.toFixed(1)} km2: ${osm.elements.length} elements in ${(performance.now() - t0).toFixed(0)} ms${osm.cached ? ' (cache)' : ''}`);
-    $('busyMsg').textContent = 'Building the road network...';
+    // buildings only for a neighbourhood: thousands of them otherwise
+    const osm = await osmLoad(bbox, { bld: km2 < 4, progress: quiet ? null : osmMsg('Loading roads from OpenStreetMap') });
+    console.log(`OSM ${km2.toFixed(1)} km2: ${osm.roads.length} elements in ${(performance.now() - t0).toFixed(0)} ms, ${osm.n} squares (${osm.fresh} downloaded)`);
+    if (!quiet) $('busyMsg').textContent = 'Building the road network...';
     await new Promise((r) => setTimeout(r, 0));
-    const roads = { elements: osm.elements.filter((e) => e.type === 'node' || (e.tags && e.tags.highway)) };
-    const buildings = osm.elements.filter((e) => e.type === 'way' && e.tags && e.tags.building && e.geometry).map((w) => ({
+    const roads = { elements: osm.roads };
+    const buildings = osm.blds.map((w) => ({
       h: +(w.tags.height || '').split(' ')[0] || (+w.tags['building:levels'] || 0) * 3.2 || (w.tags.building === 'house' ? 7 : 8), k: w.tags.building,
       r: w.geometry.map((p) => [p.lon, p.lat]) }));
     const nRoads = roads.elements.filter((e) => e.type === 'way').length;
@@ -1455,17 +1448,93 @@ mapReady.then(() => {
 
 // roads (+ buildings) for a box. Through serve.js: it races the Overpass mirrors and keeps a disk copy, so
 // loading the same place again is instant. Opened without serve.js: straight to Overpass (POST, mirrors raced).
-async function overpass(bbox, bld) {   // public Overpass servers are flaky: one retry before giving up
+// ---------- OpenStreetMap in fixed grid squares, cached in this browser and on the server ----------
+// Every load is cut into squares on ONE world-wide grid (roads 0.05 deg ~5 km, buildings 0.02 deg), so any box -
+// moved a little, made bigger, loaded another day - reuses every square it already has and downloads only the new
+// ones. (Before, each load cut its own pieces from its own corner: move the view 1 km and nothing matched.) A square
+// is looked up in: this browser's storage (IndexedDB - survives restarts; the only cache for the phone / web version)
+// -> serve.js (its disk cache) -> the public Overpass servers. Squares are kept 30 days, then refreshed (roadwork).
+// A load that fails half way keeps the squares it got: trying again picks up where it stopped.
+const OSMC = { G: 0.05, GB: 0.02, days: 30, db: null };
+function osmDb() {
+  if (!OSMC.db) OSMC.db = new Promise((res) => {
+    try {
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // don't let the browser evict it
+      const r = indexedDB.open('t98osm', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('cells');
+      r.onsuccess = () => res(r.result); r.onerror = () => res(null);
+    } catch (e) { res(null); }   // private mode / storage off: just no browser cache
+  });
+  return OSMC.db;
+}
+async function cellGet(key) {
+  const db = await osmDb();
+  return !db ? null : new Promise((res) => {
+    try { const q = db.transaction('cells').objectStore('cells').get(key); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }
+    catch (e) { res(null); }
+  });
+}
+async function cellPut(key, v) {   // storage full -> the transaction aborts quietly; the square just isn't kept here
+  const db = await osmDb();
+  if (db) try { db.transaction('cells', 'readwrite').objectStore('cells').put(v, key); } catch (e) {}
+}
+function gridCells(bbox, g) {   // the grid squares covering bbox, by integer index so the edges are always identical
+  const out = [], f = (v) => +v.toFixed(2);
+  for (let i = Math.floor(bbox[0] / g + 1e-9); i * g < bbox[2] - 1e-9; i++)
+    for (let k = Math.floor(bbox[1] / g + 1e-9); k * g < bbox[3] - 1e-9; k++) out.push([f(i * g), f(k * g), f((i + 1) * g), f((k + 1) * g)]);
+  return out;
+}
+const osmMsg = (what) => (st) => { $('busyMsg').textContent = `${what}... ${st.done}/${st.n} map squares${st.hits ? ` (${st.hits} already saved)` : ''}`; };
+// roads (+ buildings) for bbox -> { roads: OSM nodes + highway ways, blds: building ways with geometry, n, fresh, hits }
+async function osmLoad(bbox, opts = {}) {
+  const jobs = gridCells(bbox, OSMC.G).map((c) => ['r', c]);
+  if (opts.bld) jobs.push(...gridCells(bbox, OSMC.GB).map((c) => ['b', c]));
+  const roads = new Map(), blds = new Map(), st = { done: 0, n: jobs.length, fresh: 0, hits: 0 };
+  let next = 0;
+  if (opts.progress) opts.progress(st);
+  await Promise.all([0, 1, 2].map(async () => {   // 3 at a time
+    while (next < jobs.length) {
+      const [kind, c] = jobs[next++], key = kind + c.join(','), had = await cellGet(key);
+      let els;
+      if (had && Date.now() - had.t < OSMC.days * 864e5) { els = had.e; st.hits++; }
+      else {
+        const j = await overpass(c, kind === 'b' ? 2 : 0);
+        els = kind === 'r' ? j.elements.filter((x) => x.type === 'node' || (x.tags && x.tags.highway))
+          : j.elements.filter((x) => x.type === 'way' && x.tags && x.tags.building && x.geometry);
+        if (!j.cached) st.fresh++;
+        cellPut(key, { t: Date.now(), e: els });
+      }
+      const into = kind === 'r' ? roads : blds;
+      for (const x of els) into.set(x.type + x.id, x);   // a road crossing two squares comes with both: kept once
+      st.done++;
+      if (opts.progress) opts.progress(st);
+    }
+  }));
+  // trim back to the box asked for (what one Overpass query for bbox returned): roads with a piece in the box + their nodes
+  const [s, w, n, e] = bbox, nd = new Map();
+  for (const x of roads.values()) if (x.type === 'node') nd.set(x.id, x);
+  const seg = (p, q) => p && q && Math.max(p.lat, q.lat) >= s && Math.min(p.lat, q.lat) <= n && Math.max(p.lon, q.lon) >= w && Math.min(p.lon, q.lon) <= e;
+  const ways = [], keep = new Set();
+  for (const x of roads.values()) {
+    if (x.type !== 'way' || !x.nodes.some((id, i) => i && seg(nd.get(x.nodes[i - 1]), nd.get(id)))) continue;
+    ways.push(x); for (const id of x.nodes) keep.add(id);
+  }
+  const inB = (p) => p.lat >= s && p.lat <= n && p.lon >= w && p.lon <= e;
+  return { roads: [...[...nd.values()].filter((x) => keep.has(x.id)), ...ways],
+    blds: [...blds.values()].filter((x) => x.geometry.some(inB)), n: st.n, fresh: st.fresh, hits: st.hits };
+}
+
+async function overpass(bbox, bld) {   // public Overpass servers are flaky: one retry before giving up. bld: 0 roads, 1 roads + buildings, 2 buildings only
   try { return await overpass1(bbox, bld); } catch (e) { await new Promise((r) => setTimeout(r, 2500)); return overpass1(bbox, bld); }
 }
 async function overpass1(bbox, bld) {
   try {
-    const r = await fetch(`osm?bbox=${bbox.join(',')}&bld=${bld ? 1 : 0}`);
+    const r = await fetch(`osm?bbox=${bbox.join(',')}&bld=${+bld || 0}`);
     if (r.ok) { const j = await r.json(); j.cached = r.headers.get('X-Cache') === 'hit'; return j; }
     if (r.status !== 404) throw new Error((await r.text()) || 'HTTP ' + r.status);
   } catch (e) { if (location.protocol !== 'file:' && !/Failed to fetch/.test(e.message)) throw e; }
-  let q = osmQuery(bbox);
-  if (bld) q = q.replace('out body;', 'out body;way["building"](' + bbox.join(',') + ');out geom;');
+  let q = bld === 2 ? `[out:json][timeout:90];way["building"](${bbox.join(',')});out geom;` : osmQuery(bbox);
+  if (bld === 1 || bld === true) q = q.replace('out body;', 'out body;way["building"](' + bbox.join(',') + ');out geom;');
   const hosts = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
   return Promise.any(hosts.map(async (h) => {
     const r = await fetch(h, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
