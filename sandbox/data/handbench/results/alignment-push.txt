@@ -21,3 +21,16 @@ Where the pick's 108 px come from (pick with one setting taken from his view; /t
    (I-495 47.4: 11.8 m vs his 22.5 m). Dropped.
 4. Snap at scale: only on Soap (aerial photo + matcher). benchsnap.py runs Snap from the pick and from the edge-heading
    pick on all 39 views (snapjobs.json from benchsnapjobs.js) -> results/snap-bench.txt.
+
+## Dec 17 (later): highways without Snap (benchhwy.js -> hwy-fit.txt)
+- Snap on Soap, all 39 views (rerun with tile retries): intersections 101 -> 53 px median (sure on 10/21); highways
+  131 -> 132 (sure on 5/18; within 40 px 6% -> 22%). The first run's 11 skips were aerial tiles that failed to load.
+- His highway hand views fall into two heights: interstates (I-95, I-495) ~21 m, tilt 12; other mile-marker roads
+  (US-50, VA-123, RT-613...) ~10 m, tilt 13, the same as intersections. The app gives every mile-marker camera 19 m.
+- Height by road type (leave-one-camera-out, the pick otherwise unchanged): highways 131 -> 88 px median
+  (other mile-marker roads 132 -> 92, interstates 89 -> 88); all 39 views 108 -> 90. His tilt median made it worse,
+  so the pick keeps its tilt.
+- His heading + tilt with generic height/zoom would give highways 85 px: the height fix gets about as far.
+- Vanishing point of the lines along the road: failed (heading 10 -> 19 deg off on highways); the fit outscores his
+  own aim every time, so the lines it locks onto are not the road's.
+- Next on Soap: Snap on highways from the fixed height (benchsnap.py --grp hwy --only pick-plain,split-plain --out snap-hwy).
