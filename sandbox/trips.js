@@ -120,7 +120,7 @@ function tripSetup(S, lots, laneFlow) {
   const ids = Object.keys(lots.w), ps = ids.map((id) => mid(net.edges[id]));
   // leaving the map: roads that run into the border, as busy as their class
   const exits = [];
-  for (const e of net.list) if (B.has(e.to) && !net.closedAt.has(e.to)) exits.push({ id: e.id, w: laneFlow(e), park: false });
+  for (const e of net.list) if (B.has(e.to) && !net.closedAt.has(e.to)) { const p = edgePoint(e, e.len); exits.push({ id: e.id, w: laneFlow(e), park: false, x: p.x, y: p.y }); }
   // stops: the DEST_PER_CELL busiest frontages per cell; on a big map the cell grows until stops + exits fit DEST_MAX
   const stopsAt = (cell) => {
     const cells = new Map(), out = [];
@@ -141,7 +141,7 @@ function tripSetup(S, lots, laneFlow) {
   const dests = stops.concat(exits);
   const n = net.list.length;
   S.trips = { lots, idx, prev, next, pOff, pIdx, pTurn, pSlot, reach: new Map(), dests, trees: new Map(), dead: new Set(), rng: nRng(S.p.seed * 31 + 11), made: 0, parked: 0,
-    cap: Math.max(TREE_CAP, Math.floor((TREE_MB * 1e6) / n)), cell };
+    cap: Math.max(TREE_CAP, Math.floor((TREE_MB * 1e6) / n)), cell, big: cell > DEST_CELL };
   // the big strongly connected part of the network (nearly every street): everyone in it reaches the same places,
   // so one flood answers "where can I get to" for almost every car (it was one flood per car start, ~12% of a city)
   const flood = (i0, adj) => { const seen = new Uint8Array(n), st = [i0]; seen[i0] = 1; while (st.length) { const i = st.pop(); for (const o of adj[i]) if (!seen[o]) { seen[o] = 1; st.push(o); } } return seen; };
@@ -221,8 +221,10 @@ function tripFrom(S, first, rnd, fromEdge = false) {
   const T = S.trips, net = S.net, e0 = net.edges[first], p0 = edgePoint(e0, e0.len / 2), can = reachFrom(T, net, first);
   const w = T.dests.map((d, i) => {
     if (!can[i] || d.id === first || d.id.slice(0, -1) === first.slice(0, -1) || T.dead.has(d.id)) return 0;   // not the street it's already on
-    if (!d.park) return d.w;
     const dd = Math.hypot(d.x - p0.x, d.y - p0.y);
+    // leaving the map: no decay on a small map (wherever it's going is past the edge anyway); across a whole city the
+    // far side's exits are a long drive away, and trips there were ~2x too long on average (19 km in DC)
+    if (!d.park) return d.w * (T.big && !fromEdge ? Math.exp(-dd / DECAY_M) : 1);
     return d.w * (fromEdge ? 1 : Math.exp(-dd / DECAY_M)) * (dd < 250 ? 0.1 : 1) * (S.tod && S.tod.b ? todDest(S, d.id) : 1);   // nobody drives 2 blocks
   });
   const tot = w.reduce((a, b) => a + b, 0);
