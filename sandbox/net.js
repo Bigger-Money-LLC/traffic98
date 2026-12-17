@@ -357,7 +357,15 @@ function edgePoint(e, s) {
 
 // ---------- lanes ----------
 // S.on key for a lane: lane 0 keeps the plain edge id, so single-lane networks are unchanged
-const laneKey = (eid, l) => (l ? eid + '~' + l : eid);
+// lane l>0 of an edge is the key 'eid~l'. Built once and reused: building a fresh string on every lookup (several per
+// car per step) was a real cost on a whole-city map
+const LANE_KEYS = new Map();
+const laneKey = (eid, l) => {
+  if (!l) return eid;
+  let a = LANE_KEYS.get(eid);
+  if (!a) LANE_KEYS.set(eid, (a = []));
+  return a[l] || (a[l] = eid + '~' + l);
+};
 const nlOf = (net, eid) => net.edges[eid].nl || 1;
 // lane after driving from edge i into o: in-lane l lands on out-lane l + shift (laneRange's 3rd value; a lane past
 // the out road's last lane merges into it)
@@ -374,8 +382,11 @@ const laneTo = (net, l, i, o) => nClamp(l + (laneRange(net, i, o)[2] || 0), 0, n
 //    others are left / right of it; a plain node (road just bends, or one way on) is always through.
 // Cached per movement.
 function laneRange(net, i, o) {
-  const key = i + '|' + o, m = (net._lr ||= new Map());
-  let r = m.get(key);
+  // two-level cache (no string key per call: this runs for every car every step, ~20% of a whole-city step)
+  const top = (net._lr ||= new Map());
+  let m = top.get(i);
+  if (!m) top.set(i, (m = new Map()));
+  let r = m.get(o);
   if (!r) {
     r = laneRule(net, i, o);
     // weave: roads merge and split again within a few car lengths (OSM puts the merge point at the end of the gore;
@@ -383,7 +394,7 @@ function laneRange(net, i, o) {
     // impossible, so every lane may take either branch there - otherwise half the cars missed their exit
     if (net.flow?.[net.edges[i].to] === 'fork' && weaveBack(net, i))
       r = [0, nlOf(net, i) - 1, r[2]];
-    m.set(key, r);
+    m.set(o, r);
   }
   return r;
 }

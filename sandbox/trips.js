@@ -21,8 +21,10 @@ const FRONTAGE = { residential: 30, living_street: 15, unclassified: 20, service
 const NEAR_M = 120;     // a building further than this from any street has no car access we know of: skipped
 const DEST_CELL = 400;  // destinations grouped per this many metres...
 const DEST_PER_CELL = 3;   // ...into this many stops (the busiest frontages), so routing tables stay few
+const DEST_MAX = 1500;  // a whole city has thousands of 400 m cells: cells grow so stops + exits stay under this
 const DECAY_M = 8000;   // trip-length decay to another stop (gravity model); leaving the map has none
-const TREE_CAP = 300;   // routing tables kept
+const TREE_CAP = 300;   // routing tables kept (at least; a big map keeps more, see TREE_MB)
+const TREE_MB = 200;    // memory for routing tables: 1 byte per road edge each (a whole city: ~70k edges -> ~2800 tables)
 
 const isLocal = (e) => !(e.cls === 'motorway' || e.cls === 'trunk' || /_link$/.test(e.cls));
 const BLD_SKIP = new Set(['garage', 'garages', 'shed', 'roof', 'carport', 'hut', 'kiosk', 'bunker', 'construction', 'ruins', 'toilets', 'service', 'transformer_tower']);
@@ -105,51 +107,96 @@ function tripSetup(S, lots, laneFlow) {
     const ok = outs.filter((o) => Math.abs(turnAngle(net, e.id, o)) < 2.6);
     for (const o of ok.length ? ok : outs) { prev[idx[o]].push(idx[e.id]); next[idx[e.id]].push(idx[o]); }
   }
+  // turn penalty per (edge, previous edge) pair, flattened once: turnAngle inside the search was ~15% of a city's time
+  const pOff = new Int32Array(net.list.length + 1);
+  prev.forEach((l, i) => (pOff[i + 1] = pOff[i] + l.length));
+  // pSlot: where edge i sits in its predecessor p's list of ways on - a routing table stores that one byte per edge
+  const pIdx = new Int32Array(pOff[net.list.length]), pTurn = new Uint8Array(pIdx.length), pSlot = new Uint8Array(pIdx.length);
+  prev.forEach((l, i) => l.forEach((p, k) => {
+    pIdx[pOff[i] + k] = p; pSlot[pOff[i] + k] = Math.min(253, next[p].indexOf(i));
+    pTurn[pOff[i] + k] = Math.abs(turnAngle(net, net.list[p].id, net.list[i].id)) > 0.5 ? 1 : 0;
+  }));
   const mid = (e) => edgePoint(e, e.len / 2);
-  const cells = new Map();
-  for (const id in lots.w) {
-    const p = mid(net.edges[id]), k = Math.floor(p.x / DEST_CELL) + ',' + Math.floor(p.y / DEST_CELL);
-    let c = cells.get(k); if (!c) cells.set(k, (c = [])); c.push([id, lots.w[id]]);
-  }
-  const dests = [];
-  for (const l of cells.values()) {
-    l.sort((a, b) => b[1] - a[1]);
-    const top = l.slice(0, DEST_PER_CELL), tw = top.reduce((s, x) => s + x[1], 0), cw = l.reduce((s, x) => s + x[1], 0);
-    for (const [id, x] of top) { const p = mid(net.edges[id]); dests.push({ id, w: (cw * x) / tw, x: p.x, y: p.y, park: true }); }
-  }
+  const ids = Object.keys(lots.w), ps = ids.map((id) => mid(net.edges[id]));
   // leaving the map: roads that run into the border, as busy as their class
-  for (const e of net.list) if (B.has(e.to) && !net.closedAt.has(e.to)) dests.push({ id: e.id, w: laneFlow(e), park: false });
-  S.trips = { lots, idx, prev, next, reach: new Map(), dests, trees: new Map(), dead: new Set(), rng: nRng(S.p.seed * 31 + 11), made: 0, parked: 0 };
+  const exits = [];
+  for (const e of net.list) if (B.has(e.to) && !net.closedAt.has(e.to)) exits.push({ id: e.id, w: laneFlow(e), park: false });
+  // stops: the DEST_PER_CELL busiest frontages per cell; on a big map the cell grows until stops + exits fit DEST_MAX
+  const stopsAt = (cell) => {
+    const cells = new Map(), out = [];
+    for (let j = 0; j < ids.length; j++) {
+      const p = ps[j], k = Math.floor(p.x / cell) + ',' + Math.floor(p.y / cell);
+      let c = cells.get(k); if (!c) cells.set(k, (c = [])); c.push([ids[j], lots.w[ids[j]], p]);
+    }
+    for (const l of cells.values()) {
+      l.sort((a, b) => b[1] - a[1]);
+      const top = l.slice(0, DEST_PER_CELL), tw = top.reduce((s, x) => s + x[1], 0), cw = l.reduce((s, x) => s + x[1], 0);
+      for (const [id, x, p] of top) out.push({ id, w: (cw * x) / tw, x: p.x, y: p.y, park: true });
+    }
+    return out;
+  };
+  const room = Math.max(DEST_MAX / 2, DEST_MAX - exits.length);
+  let cell = DEST_CELL, stops = stopsAt(cell);
+  for (let k = 0; k < 6 && stops.length > room; k++) { cell *= Math.sqrt(stops.length / room) * 1.03; stops = stopsAt(cell); }
+  const dests = stops.concat(exits);
+  const n = net.list.length;
+  S.trips = { lots, idx, prev, next, pOff, pIdx, pTurn, pSlot, reach: new Map(), dests, trees: new Map(), dead: new Set(), rng: nRng(S.p.seed * 31 + 11), made: 0, parked: 0,
+    cap: Math.max(TREE_CAP, Math.floor((TREE_MB * 1e6) / n)), cell };
+  // the big strongly connected part of the network (nearly every street): everyone in it reaches the same places,
+  // so one flood answers "where can I get to" for almost every car (it was one flood per car start, ~12% of a city)
+  const flood = (i0, adj) => { const seen = new Uint8Array(n), st = [i0]; seen[i0] = 1; while (st.length) { const i = st.pop(); for (const o of adj[i]) if (!seen[o]) { seen[o] = 1; st.push(o); } } return seen; };
+  const T = S.trips;
+  for (const d of dests.slice(0, 5)) {
+    const i0 = idx[d.id], f = flood(i0, next), b = flood(i0, prev);
+    const inG = new Uint8Array(n); let size = 0;
+    for (let i = 0; i < n; i++) if (f[i] && b[i]) { inG[i] = 1; size++; }
+    if (size > 0.5 * n) { T.inG = inG; T.gReach = dests.map((x) => f[idx[x.id]] === 1); break; }
+  }
 }
 
-// table for destination edge id: next[i] = list index of the edge to take after edge i (-2 = here, -1 = can't)
+// table for destination edge id (see below: one byte per edge, the way on to take)
 function treeTo(T, net, id) {
   let t = T.trees.get(id);
   if (t) { T.trees.delete(id); T.trees.set(id, t); return t; }   // LRU: most recent last
-  const n = net.list.length, g = new Float64Array(n).fill(Infinity), nx = new Int32Array(n).fill(-1), d = T.idx[id];
-  const cost = (i) => net.list[i].len / Math.max(3, net.list[i].vmax || 13);
-  const H = [];   // binary heap of [g, i]
-  const push = (a) => { H.push(a); let k = H.length - 1; while (k) { const p = (k - 1) >> 1; if (H[p][0] <= H[k][0]) break; [H[p], H[k]] = [H[k], H[p]]; k = p; } };
-  const pop = () => { const top = H[0], last = H.pop(); if (H.length) { H[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < H.length && H[l][0] < H[m][0]) m = l; if (r < H.length && H[r][0] < H[m][0]) m = r; if (m === k) break; [H[m], H[k]] = [H[k], H[m]]; k = m; } } return top; };
-  g[d] = cost(d); nx[d] = -2; push([g[d], d]);
-  while (H.length) {
-    const [gi, i] = pop();
+  // table = for every edge, which way on (slot in T.next[edge]) leads to `id` fastest: 254 = this is `id`, 255 = can't get there
+  const n = net.list.length, g = new Float64Array(n).fill(Infinity), nx = new Uint8Array(n).fill(255), d = T.idx[id];
+  // seconds to drive each edge, read from a flat array (reading it off the edge objects was over half of a city's fill)
+  const C = T.cost && T.cost.length === n ? T.cost : (T.cost = Float64Array.from(net.list, (e) => e.len / Math.max(3, e.vmax || 13)));
+  const cost = (i) => C[i];
+  // binary heap in typed arrays (keys + edge index), reused across searches; lazy deletion so it can outgrow n
+  let hk = T.hk, hv = T.hv, hn = 0;
+  if (!hk || hk.length < 2 * n) { hk = T.hk = new Float64Array(2 * n + 16); hv = T.hv = new Int32Array(2 * n + 16); }
+  const push = (key, v) => {
+    if (hn === hk.length) { const k2 = new Float64Array(hn * 2), v2 = new Int32Array(hn * 2); k2.set(hk); v2.set(hv); hk = T.hk = k2; hv = T.hv = v2; }
+    let k = hn++;
+    while (k) { const p = (k - 1) >> 1; if (hk[p] <= key) break; hk[k] = hk[p]; hv[k] = hv[p]; k = p; }
+    hk[k] = key; hv[k] = v;
+  };
+  const { pOff, pIdx, pTurn, pSlot } = T;
+  g[d] = cost(d); nx[d] = 254; push(g[d], d);
+  while (hn) {
+    const gi = hk[0], i = hv[0], lk = hk[--hn], lv = hv[hn];
+    if (hn) {   // sift the last one down from the top
+      let k = 0;
+      for (;;) { const l = 2 * k + 1; if (l >= hn) break; const m = l + 1 < hn && hk[l + 1] < hk[l] ? l + 1 : l; if (hk[m] >= lk) break; hk[k] = hk[m]; hv[k] = hv[m]; k = m; }
+      hk[k] = lk; hv[k] = lv;
+    }
     if (gi > g[i]) continue;
-    for (const p of T.prev[i]) {
-      const turn = Math.abs(turnAngle(net, net.list[p].id, net.list[i].id));
-      const gp = gi + cost(p) + (turn > 0.5 ? 6 : 0);   // a turn costs ~6 s over going straight
-      if (gp < g[p]) { g[p] = gp; nx[p] = i; push([gp, p]); }
+    for (let q = pOff[i]; q < pOff[i + 1]; q++) {
+      const p = pIdx[q], gp = gi + cost(p) + (pTurn[q] ? 6 : 0);   // a turn costs ~6 s over going straight
+      if (gp < g[p]) { g[p] = gp; nx[p] = pSlot[q]; push(gp, p); }
     }
   }
-  let got = 0; for (let i = 0; i < n; i++) if (nx[i] !== -1) got++;
+  let got = 0; for (let i = 0; i < n; i++) if (nx[i] !== 255) got++;
   if (got < 0.2 * n) T.dead.add(id);   // a cut-off scrap of road (a bbox clip leaves some): nobody's going there
   T.trees.set(id, nx);
-  if (T.trees.size > TREE_CAP) T.trees.delete(T.trees.keys().next().value);
+  if (T.trees.size > (T.cap || TREE_CAP)) T.trees.delete(T.trees.keys().next().value);
   return nx;
 }
 // which destinations can a car on edge `from` get to at all (one-ways, a freeway with no exit in the map, a scrap of
 // road cut off by the bbox)? Forward flood over the edges, cached per origin (LRU)
 function reachFrom(T, net, from) {
+  if (T.inG && T.inG[T.idx[from]]) return T.gReach;
   let m = T.reach.get(from);
   if (m) { T.reach.delete(from); T.reach.set(from, m); return m; }
   const seen = new Uint8Array(net.list.length), st = [T.idx[from]];
@@ -163,7 +210,7 @@ function reachFrom(T, net, from) {
 function pathTo(T, net, from, to) {
   const nx = treeTo(T, net, to), route = [from];
   let i = T.idx[from];
-  for (let n = 0; nx[i] !== -2; n++) { if (nx[i] < 0 || n > 4000) return null; i = nx[i]; route.push(net.list[i].id); }
+  for (let n = 0; nx[i] !== 254; n++) { if (nx[i] > 253 || n > 4000) return null; i = T.next[i][nx[i]]; route.push(net.list[i].id); }
   return route;
 }
 
