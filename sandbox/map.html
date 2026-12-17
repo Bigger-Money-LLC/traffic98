@@ -127,6 +127,7 @@
       <button id="reset">Reset</button>
       <div class="sep"></div>
       <button id="here" title="Load the roads inside the current view from OpenStreetMap">Simulate this view</button>
+      <button id="cityBtn" title="All of Washington DC: every car in full detail around what you're looking at, a lighter queue model for the rest of the city">Whole city</button>
       <button id="editBtn" title="Click a junction to change its signal or close an approach">Edit roads</button>
       <button id="liveBtn" title="Real incidents, closures, speeds and cameras (Maryland feeds)">Live data</button>
     </div>
@@ -282,6 +283,7 @@
 <script src="osm.js"></script>
 <script src="tod.js"></script>
 <script src="trips.js"></script>
+  <script src="hybrid.js"></script>
 <script src="reversible.js"></script>
 <script src="va511.js"></script>
 <script src="drive.js" defer></script>
@@ -350,11 +352,14 @@ map.once('style.load', async () => {
   map.addSource('bld', { type: 'geojson', data: FC([]) });
   map.addSource('cars', { type: 'geojson', data: FC([]) });
   map.addSource('sig', { type: 'geojson', data: FC([]) });
+  map.addSource('meso', { type: 'geojson', data: FC([]) });   // whole-city mode: the queue-model cars outside the detailed area
   map.addLayer({ id: 'roads', type: 'line', source: 'roads', maxzoom: LANE_ZOOM, layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': ['coalesce', ['feature-state', 'col'], '#c8c8c8'], 'line-opacity': 0.55,
       'line-width': ['interpolate', ['exponential', 2], ['zoom'], 14, ['*', 0.6, ['get', 'w']], 19, ['*', 9, ['get', 'w']]] } });
   map.addLayer({ id: 'lanes', type: 'line', source: 'lanes', minzoom: LANE_ZOOM, layout: { 'line-cap': 'butt', 'line-join': 'round' },
     paint: { 'line-color': ['coalesce', ['feature-state', 'col'], '#c8c8c8'], 'line-opacity': 0.55, 'line-width': 2 } });
+  map.addLayer({ id: 'meso', type: 'circle', source: 'meso', minzoom: 12,
+    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 1, 17, 3, 20, 6], 'circle-color': ['get', 'c'], 'circle-opacity': 0.8, 'circle-pitch-alignment': 'map' } });
   map.addLayer({ id: 'sig', type: 'circle', source: 'sig',
     paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 2, 19, 7], 'circle-color': ['get', 'c'],
       'circle-stroke-color': '#000', 'circle-stroke-width': 1, 'circle-pitch-alignment': 'map' } });
@@ -428,7 +433,7 @@ function saveArea() {
   if (!A || !A.raw) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const d = { name: A.raw.name, bbox: A.raw.bbox, osm: A.raw.osm, buildings: A.raw.buildings, edits: A.edits };
+    const d = { name: A.raw.name, bbox: A.raw.bbox, osm: A.raw.osm, buildings: A.raw.buildings, edits: A.edits, city: A.raw.city };
     fetch('lastarea', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) }).catch(() => {});
   }, 500);
 }
@@ -446,7 +451,7 @@ function loadArea(d) {
   const base = osmToBase(d.osm, d.bbox, { rev: { states: revSt, lon: cty && cty.lon, lat: cty && cty.lat } });
   const net = buildNet(base);
   const hasRev = d.osm.elements.some((e) => e.tags && e.tags.oneway === 'reversible');
-  A = { name: d.name, base, net, net0: net, edits: [], proj: base.proj, revKey: JSON.stringify(revSt), hasRev };
+  A = { name: d.name, base, net, net0: net, edits: [], proj: base.proj, revKey: JSON.stringify(revSt), hasRev, city: !!d.city, cols: {} };
   A.raw = d;   // keep the source data so the last area can be re-saved to disk on every change
   // Demand comes from the roads themselves: every road entering the map brings lanes x a per-lane rush-hour flow for
   // its class (osm.js PER_LANE), so a 5-lane freeway gets ~5x a ramp and far more than a side street. The Traffic
@@ -501,11 +506,13 @@ function loadArea(d) {
   // its own speed. Offsets/widths are meters -> pixels for this latitude (512 px tiles).
   const lf = [];
   A.laneFeat = {};
+  if (A.city) { A.laneFeat = null; map.setLayerZoomRange('roads', 0, 24); }   // whole city: ~150k lane lines is too much for the map - one line per street
+  else map.setLayerZoomRange('roads', 0, LANE_ZOOM);
   // each lane stops at the junction box edge (the stop bar). Drawing it on into the junction center bent every lane
   // into the merged center point and the offset lines of all approaches crossed over each other inside the box.
   // At a ramp fork / merge (net.flow) there is no box: lanes run on to the node and bend sideways into the slot they
   // take on the single road, so an on-ramp lane joins beside the curb lane instead of crossing the through lanes.
-  for (const e of net.list) {
+  if (!A.city) for (const e of net.list) {
     const [s0, s1] = laneSpan(net, e), co = edgeSlice(e, s0, s1).map(([x, y]) => osmLonLat(A.proj, x, y));
     for (let k = 0; k < (e.nl || 1); k++) {
       A.laneFeat[laneKey(e.id, k)] = lf.length;
@@ -882,9 +889,73 @@ function reset() {
   S.vph = trafficVph();
   // room for ~25 cars per km of LANE (a busy freeway lane holds 20-40/km): capped so a huge city can't freeze the page
   S.maxCars = Math.max(600, Math.min(8000, Math.round(25 * A.laneKm)));
-  fillRoads(S, S.vph, S.maxCars);   // start busy, not empty: no minutes of waiting for cars to drive in from the edge
   lastDiag = -99;
+  if (A.city) return cityStart();
+  fillRoads(S, S.vph, S.maxCars);   // start busy, not empty: no minutes of waiting for cars to drive in from the edge
 }
+
+// ---------- whole city (hybrid.js) ----------
+// Every car in the city is simulated, but only the roads around the view get the full car-by-car sim; the rest runs
+// as a queue model (each road a first-in-first-out queue with a speed and an outflow). Panning moves the detailed
+// area. The city is warmed up first (queue model only, a few sim minutes) so it opens with traffic on every road.
+const CITY = { bbox: [38.80, -77.12, 38.995, -76.91], warmMin: 5, laneKm: 320 };
+async function cityStart() {
+  const s0 = S;
+  hybridSetup(S);
+  S.warming = true;
+  $('busy').hidden = false;
+  for (let m = 0; m < CITY.warmMin && S === s0; m++) {
+    $('busyMsg').textContent = `Filling the city with traffic... ${m}/${CITY.warmMin} min (${S.meso.count.toLocaleString()} cars)`;
+    await new Promise((r) => setTimeout(r, 0));
+    mesoWarm(S, S.vph, INSIDE, 60);
+  }
+  s0.warming = false;
+  $('busy').hidden = true;
+  if (S === s0) cityFocus(true);
+}
+// the detailed area: the roads around the view (view + a quarter each side), shrunk to what the detailed sim can carry
+let cityFocusKey = '';
+function cityFocus(force) {
+  if (!S || !S.meso || !A || !A.city) return;
+  const c = map.getCenter(), half = Math.min(3, Math.max(0.4, viewKm() * 0.75)) * 1000;
+  const p = toXYp(c.lng, c.lat), key = [Math.round(p.x / 200), Math.round(p.y / 200), Math.round(half / 200)].join();
+  if (!force && key === cityFocusKey) return;
+  cityFocusKey = key;
+  setFocus(S, focusBox(S, [p.x - half, p.y - half, p.x + half, p.y + half], CITY.laneKm));
+}
+// queue-model cars in view as dots, colored by how fast their road is moving
+function drawMeso() {
+  if (!S || !S.meso) { if (map.getSource('meso')) map.getSource('meso').setData(FC([])); return; }
+  const f = [];
+  if (map.getZoom() >= 12) {
+    const b = map.getBounds(), p0 = toXYp(b.getWest(), b.getSouth()), p1 = toXYp(b.getEast(), b.getNorth());
+    forEachMeso(S, (x, y, i, v) => { if (f.length < 40000) f.push({ type: 'Feature', properties: { c: speedColor(v * S.meso.vmax[i] * MS2KMH) }, geometry: { type: 'Point', coordinates: osmLonLat(A.proj, x, y) } }); },
+      [p0.x, p0.y, p1.x, p1.y]);
+  }
+  map.getSource('meso').setData(FC(f));
+}
+async function loadCity() {
+  const [s, w, n, e] = CITY.bbox, st = 0.095, els = new Map(), tiles = [];
+  for (let a = s; a < n - 1e-9; a += st) for (let b = w; b < e - 1e-9; b += st)
+    tiles.push([a, b, Math.min(a + st, n), Math.min(b + st, e)].map((v) => +v.toFixed(4)));
+  $('busy').hidden = false;
+  try {
+    for (let k = 0; k < tiles.length; k++) {   // the OSM server takes at most 0.1 deg a request: the city in tiles
+      $('busyMsg').textContent = `Loading Washington DC from OpenStreetMap... ${k + 1}/${tiles.length}`;
+      const j = await overpass(tiles[k], false);
+      for (const x of j.elements) if (x.type === 'node' || (x.tags && x.tags.highway)) els.set(x.type + x.id, x);
+    }
+    $('busyMsg').textContent = `Building the road network (${els.size.toLocaleString()} map elements, ~20 s)...`;
+    await new Promise((r) => setTimeout(r, 50));
+    await mapReady;
+    loadArea({ name: 'Washington DC (whole city)', bbox: CITY.bbox, osm: { elements: [...els.values()] }, buildings: [], city: true });
+    map.fitBounds([[w, s], [e, n]], { duration: 0 });
+  } catch (err) {
+    console.error(err); $('busyMsg').textContent = 'Could not load the city: ' + err.message;
+    setTimeout(() => { $('busy').hidden = true; }, 6000);
+  }
+}
+$('cityBtn').onclick = () => loadCity();
 
 // ---------- drawing ----------
 const MS2KMH = 3.6;
@@ -1054,14 +1125,18 @@ function drawCars() {
   }
   map.getSource('cars').setData(FC(feats));
   // signal heads: one dot per approach, at the stop line
-  const sf = [];
-  for (const j in net.signals) for (const ie of net.ins[j]) {
-    const st = signalState(S, j, ie);
-    if (!st) continue;
-    const e = net.edges[ie], p = edgePoint(e, Math.max(0, e.len - (net.nodes[j].box || S.p.box) / 2 - 1));
-    const two = net.edges[ie.slice(0, -1) + (ie.endsWith('f') ? 'r' : 'f')], off = two ? 1.7 : 0;
-    sf.push({ type: 'Feature', properties: { c: st === 'G' ? '#00e000' : st === 'Y' ? '#ffd000' : '#ff2020' },
-      geometry: { type: 'Point', coordinates: osmLonLat(A.proj, p.x + Math.sin(p.th) * off, p.y - Math.cos(p.th) * off) } });
+  const sf = [], vb = map.getBounds(), v0 = toXYp(vb.getWest(), vb.getSouth()), v1 = toXYp(vb.getEast(), vb.getNorth());
+  for (const j in net.signals) {
+    const nd = net.nodes[j];   // in view only: a whole city has ~2000 signals
+    if (nd.x < v0.x - 50 || nd.x > v1.x + 50 || nd.y < v0.y - 50 || nd.y > v1.y + 50) continue;
+    for (const ie of net.ins[j]) {
+      const st = signalState(S, j, ie);
+      if (!st) continue;
+      const e = net.edges[ie], p = edgePoint(e, Math.max(0, e.len - (net.nodes[j].box || S.p.box) / 2 - 1));
+      const two = net.edges[ie.slice(0, -1) + (ie.endsWith('f') ? 'r' : 'f')], off = two ? 1.7 : 0;
+      sf.push({ type: 'Feature', properties: { c: st === 'G' ? '#00e000' : st === 'Y' ? '#ffd000' : '#ff2020' },
+        geometry: { type: 'Point', coordinates: osmLonLat(A.proj, p.x + Math.sin(p.th) * off, p.y - Math.cos(p.th) * off) } });
+    }
   }
   map.getSource('sig').setData(FC(sf));
 }
@@ -1069,11 +1144,23 @@ function drawCars() {
 let roadAcc = {}, laneAcc = {};
 const LANE_ZOOM = 16;   // from here in, roads are drawn lane by lane
 function drawRoads() {   // average speed on each street (zoomed in: each lane) over the last stretch, as a color
-  const on = $('vRoad').checked, lanes = map.getZoom() >= LANE_ZOOM;
+  const on = $('vRoad').checked, lanes = map.getZoom() >= LANE_ZOOM && !!A.laneFeat;
   const [feat, acc, src] = lanes ? [A.laneFeat, laneAcc, 'lanes'] : [A.edgeFeat, roadAcc, 'roads'];
+  if (S.meso && on) {   // whole city: roads outside the detailed area show their queue-model speed
+    const M = S.meso;
+    for (const i of M.active) {
+      if (M.focus[i]) continue;
+      const e = S.net.list[i], v = mesoSpeed(M, i), key = e.id.slice(0, -1);
+      if (lanes) for (let k = 0; k < (e.nl || 1); k++) { const q = (acc[laneKey(e.id, k)] ||= { v: 0, n: 0 }); q.v += v; q.n++; }
+      else { const r = (acc[key] ||= { v: 0, n: 0 }); r.v += v; r.n++; }
+    }
+  }
+  const cols = (A.cols[src] ||= {});   // only changed colors go to the map (a whole city has ~150k lane lines)
   for (const key in feat) {
     const r = acc[key];
     const col = on && r && r.n ? speedColor((r.v / r.n) * MS2KMH) : '#c8c8c8';
+    if (cols[key] === col) continue;
+    cols[key] = col;
     map.setFeatureState({ source: src, id: feat[key] }, { col });
   }
   roadAcc = {}; laneAcc = {};
@@ -1111,7 +1198,7 @@ function drawDiag() {
 
 function drawStatus() {
   const st = netStats(S), t = Math.floor(S.t);
-  $('sCars').textContent = `${st.n} cars`;
+  $('sCars').textContent = S.meso ? `${st.n} cars here + ${S.meso.count.toLocaleString()} in the city` : `${st.n} cars`;
   $('sTime').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` + (running && S.rate < simSpeed * 0.8 ? ` (${S.rate.toFixed(1)}x, max)` : '');
   $('sMean').textContent = `${(st.mean * MS2KMH).toFixed(0)} km/h avg`;
   const bad = S.collisions + S.boxConflicts;
@@ -1133,7 +1220,7 @@ let lastT = 0, roadT = 0;
 function frame(now) {
   const dtw = Math.min(0.1, (now - lastT) / 1000 || 0);
   lastT = now;
-  if (A && S) {
+  if (A && S && !(window.DRIVE && DRIVE.on)) {   // drive mode is the map + camera video only: no traffic sim
     if (running) {
       const n = Math.round((dtw * simSpeed) / S.p.dt + (S.carry || 0));
       S.carry = (dtw * simSpeed) / S.p.dt + (S.carry || 0) - n;
@@ -1141,12 +1228,12 @@ function frame(now) {
       // say so (status bar), instead of freezing the page trying to catch up
       const t0 = performance.now(); let i = 0;
       todTick();
-      for (; i < n && performance.now() - t0 < 30; i++) { spawnTick(S, S.vph, S.maxCars, INSIDE); stepNet(S); if (window.twinStep) twinStep(); if (window.liveStep) liveStep(); if (i % 5 === 0) sampleRoads(); }
+      for (; i < n && performance.now() - t0 < 30; i++) { if (S.meso) { if (S.warming) break; hybridStep(S, S.vph, INSIDE); } else { spawnTick(S, S.vph, S.maxCars, INSIDE); stepNet(S); } if (window.twinStep) twinStep(); if (window.liveStep) liveStep(); if (i % 5 === 0) sampleRoads(); }
       if (i < n) S.carry = 0;   // fell behind: drop the backlog
       S.rate = 0.9 * (S.rate ?? simSpeed) + 0.1 * (dtw > 0 ? (i * S.p.dt) / dtw : simSpeed);
     }
     drawCars();
-    if (now - roadT > 1000) { roadT = now; drawRoads(); drawStatus(); if (S.t - lastDiag > 5) { lastDiag = S.t; drawDiag(); } }
+    if (now - roadT > 1000) { roadT = now; drawRoads(); drawMeso(); drawStatus(); if (S.t - lastDiag > 5) { lastDiag = S.t; drawDiag(); } }
   }
   requestAnimationFrame(frame);
 }
@@ -1345,7 +1432,7 @@ function autoCheck() {
 }
 $('autoKm').onchange = () => { AUTO.km = +$('autoKm').value; localStorage.setItem('autoKm', AUTO.km); autoCheck(); if (window.fleetUpdate) fleetUpdate().catch(() => {}); };
 mapReady.then(() => {
-  map.on('moveend', () => { clearTimeout(AUTO.t); AUTO.t = setTimeout(autoCheck, 1200); });
+  map.on('moveend', () => { clearTimeout(AUTO.t); AUTO.t = setTimeout(() => { cityFocus(); autoCheck(); }, 1200); });
   setTimeout(autoCheck, 1500); setInterval(() => { if (Date.now() - AUTO.failT > 20e3) autoCheck(); }, 20e3);
 });
 

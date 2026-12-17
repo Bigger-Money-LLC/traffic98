@@ -61,7 +61,7 @@ function hybridSetup(S) {
   return S.meso;
 }
 
-const pick = (C, x) => { let lo = 0, hi = C.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (C[m] < x) lo = m + 1; else hi = m; } return lo; };
+const mesoPick = (C, x) => { let lo = 0, hi = C.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (C[m] < x) lo = m + 1; else hi = m; } return lo; };
 const mesoSpeed = (M, i) => M.vmax[i] * Math.max(MIN_V, 1 - (1 - MIN_V) * ((M.q[i] ? M.q[i].length : 0) / M.store[i]));
 
 // put meso car m on edge i (index) at fraction f of the way along it
@@ -123,8 +123,8 @@ function mesoSpawn(S, vph, inside, dt) {
     if (M.focus[i] && toMicro(S, m, fromEdge ? 0 : e.len * (0.2 + 0.6 * M.rng()), fromEdge ? 0.8 * (e.vmax || S.p.vmax) : 3)) return;
     mesoPut(S, m, i, fromEdge ? 0 : 0.5);
   };
-  for (; M.acc >= 1; M.acc--) if (M.lotsC.length) start(M.lots[pick(M.lotsC, M.rng() * M.lotsC[M.lotsC.length - 1])].id, false);
-  for (; M.accE >= 1; M.accE--) if (M.entC.length) start(M.entries[pick(M.entC, M.rng() * M.entC[M.entC.length - 1])].id, true);
+  for (; M.acc >= 1; M.acc--) if (M.lotsC.length) start(M.lots[mesoPick(M.lotsC, M.rng() * M.lotsC[M.lotsC.length - 1])].id, false);
+  for (; M.accE >= 1; M.accE--) if (M.entC.length) start(M.entries[mesoPick(M.entC, M.rng() * M.entC[M.entC.length - 1])].id, true);
 }
 
 // road times now: driving it at the current speed plus working through the queue at the end of it
