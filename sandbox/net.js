@@ -723,7 +723,7 @@ function aheadInLane(S, c, l, dist) {
     if (!e) return null;
     const [lo, hi] = laneRange(S.net, pe, e);
     if (l < lo || l > hi) return null;   // my lane ends here (I stop for it); cars beyond are beside me, not ahead
-    l = laneTo(S.net, l, pe, e); pe = e;
+    l = landLane(S, c, l, pe, e, j); pe = e;
     const a = S.on[laneKey(e, l)];
     if (a && a.length) { const L = a[a.length - 1]; return L === c ? null : { L, gap: dist + L.s - L.len }; }
     dist += S.net.edges[e].len;
@@ -781,11 +781,28 @@ function laneEnd(S, c, l, range) {
   }
   return null;
 }
+// lane a car lands in turning/crossing from e onto nx (nx = route step j). Normally laneTo (curb-aligned / the paint),
+// but onto a SHORT link to another junction a driver picks the lane the next movement needs while turning: Gosnell Rd
+// in Tysons has two signals 54 m apart, and cars landing in the lane matching the one they turned from sat at the
+// front of the wrong lane (no room to change in a stopped 7-car queue) blocking it ~20 s each until they rerouted.
+// Claims (junctionAhead), box occupancy and the leader look-ahead all use this, so boxClash/exitRoom see the real lane.
+const SHORT_LINK = 150;
+function landLane(S, c, l, e, nx, j) {
+  const net = S.net, l2 = laneTo(net, l, e, nx), E = net.edges[nx], node = net.edges[e].to;
+  if (!net.junctions.has(node) || net.flow?.[node] || E.len > SHORT_LINK || !net.junctions.has(E.to)) return l2;
+  // only a real turn: through traffic keeps its lane (sweeping a through car three lanes over in the box hit the car
+  // beside it - Leesburg Pike's 84 m pieces between side streets)
+  if (Math.abs(turnAngle(net, e, nx)) < 0.6) return l2;
+  const n2 = nextEdge(c, j + 1);
+  if (!n2) return l2;
+  const [lo, hi] = laneRange(net, nx, n2);
+  return nClamp(l2, lo, Math.min(hi, nlOf(net, nx) - 1));
+}
 // lane l of edge e carried onto nx, counting the drift at a taper (see stepNet): a car in the edge lane where a lane
 // opens up will take the new lane if the movement after needs it. Without this, a car lined up for a lane that only
 // appears a few metres before its exit counted as "wrong" all the way and missed the exit.
 function taperLane(S, c, l, e, nx, j) {
-  const net = S.net, l2 = laneTo(net, l, e, nx), nIn = nlOf(net, e), nOut = nlOf(net, nx);
+  const net = S.net, l2 = landLane(S, c, l, e, nx, j), nIn = nlOf(net, e), nOut = nlOf(net, nx);
   if (nOut <= nIn || l2 !== nIn - 1 || net.junctions.has(net.edges[e].to)) return l2;
   const n2 = nextEdge(c, j + 1);
   if (!n2) return l2;
@@ -802,7 +819,7 @@ function junctionAhead(S, c, skip = 0) {   // skip = how many junctions to look 
   const range = Math.max(S.p.approach, c.v * 6);
   for (let j = 1; dist < range; j++) {
     const to = net.edges[e].to, nx = nextEdge(c, j);
-    if (net.junctions.has(to) && nx && skip-- === 0) return { node: to, dist, inEdge: e, outEdge: nx, inLane: l, outLane: laneTo(net, l, e, nx) };
+    if (net.junctions.has(to) && nx && skip-- === 0) return { node: to, dist, inEdge: e, outEdge: nx, inLane: l, outLane: landLane(S, c, l, e, nx, j) };
     if (!nx) return null;
     l = taperLane(S, c, l, e, nx, j); e = nx; dist += net.edges[e].len;
   }
@@ -851,7 +868,17 @@ function exitRoom(S, node, outEdge, len, lane = 0) {
   // junction instead of waiting for a full car length of standing room. The static rule made every car crossing
   // any junction stop and restart behind its leader - ~4.3 s headways, ~840 veh/h/lane through an empty
   // intersection (real saturation flow ~1800-1900). A stopped / crawling exit queue still blocks entry.
-  const ahead = tail.v > 3 ? 2 * tail.v : 0;
+  // ...but only as far as it CAN move: a tail rolling up to a stopped queue (a short link between two close
+  // signals) stops a few metres on and leaves my back end in the box - two such boxes on Gosnell Rd in Tysons
+  // (54 m apart) each held a car blocking the cross street the other one's queue was waiting on, forever
+  let ahead = 0;
+  if (tail.v > 3) {
+    const L = exit[exit.length - 2], E = S.net.edges[outEdge];
+    // no car ahead on this road: it can roll at most to the stop line of the junction at the far end
+    const end = E.len - (S.net.junctions.has(E.to) ? boxOf(S, E.to) / 2 : 0);
+    const free = L ? L.s - L.len - tail.s - 2 + (L.v > 3 ? Math.max(0, Math.min(2 * L.v, end - L.s)) : 0) : end - tail.s;
+    ahead = Math.max(0, Math.min(2 * tail.v, free));
+  }
   return tail.s - tail.len + ahead >= boxOf(S, node) / 2 + len + 1;
 }
 function mayEnter(S, c, J) {
@@ -1100,7 +1127,7 @@ function stepNet(S) {
       if (c.lane < lo || c.lane > hi) S.wrongLane++;   // made a movement its lane may not (should stay ~0)
       c.ri++;
       if (c.loop && c.ri >= c.route.length) c.ri -= c.route.length;
-      c.lane = laneTo(net, c.lane, from, to);
+      c.lane = landLane(S, c, c.lane, from, to, 0);
       // a lane opens up (more lanes out than in, road just continues): the driver drifts into whichever of the
       // lanes it now borders suits the route, as on a real taper, instead of needing a lane change afterwards
       const nIn = nlOf(net, from), nOut = nlOf(net, to);
@@ -1150,7 +1177,7 @@ function stepNet(S) {
   S.occ = {};
   for (const c of S.cars) {
     const e = net.edges[edgeOf(c)], prev = c.ri > 0 || c.loop ? c.route[(c.ri - 1 + c.route.length) % c.route.length] : null;
-    if (net.junctions.has(e.to) && e.len - c.s < boxOf(S, e.to) / 2 - 1 && nextEdge(c, 1)) (S.occ[e.to] ||= []).push({ id: c.id, inEdge: edgeOf(c), outEdge: nextEdge(c, 1), inLane: c.lane, outLane: laneTo(net, c.lane, edgeOf(c), nextEdge(c, 1)), ext: camFresh(S, c) });
+    if (net.junctions.has(e.to) && e.len - c.s < boxOf(S, e.to) / 2 - 1 && nextEdge(c, 1)) (S.occ[e.to] ||= []).push({ id: c.id, inEdge: edgeOf(c), outEdge: nextEdge(c, 1), inLane: c.lane, outLane: landLane(S, c, c.lane, edgeOf(c), nextEdge(c, 1), 1), ext: camFresh(S, c) });
     else if (net.junctions.has(e.from) && c.s - c.len < boxOf(S, e.from) / 2 && prev) (S.occ[e.from] ||= []).push({ id: c.id, inEdge: prev, outEdge: edgeOf(c), inLane: -1, outLane: c.lane, past: true, ext: camFresh(S, c) });
     if (c.claim) {
       const inBox = (S.occ[c.claim.node] || []).some((o) => o.id === c.id);
