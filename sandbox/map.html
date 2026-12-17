@@ -127,7 +127,7 @@
       <button id="reset">Reset</button>
       <div class="sep"></div>
       <button id="here" title="Load the roads inside the current view from OpenStreetMap">Simulate this view</button>
-      <button id="cityBtn" title="All of Washington DC: every car in full detail around what you're looking at, a lighter queue model for the rest of the city">Whole city</button>
+      <button id="cityBtn" title="Everything in view, up to 40 x 40 km (zoomed in: at least 10 x 10 km around the center). Full car-by-car detail around what you're looking at, a lighter queue model for the rest of the region">Simulate entire region</button>
       <button id="editBtn" title="Click a junction to change its signal or close an approach">Edit roads</button>
       <button id="liveBtn" title="Real incidents, closures, speeds and cameras (Maryland feeds)">Live data</button>
     </div>
@@ -432,13 +432,16 @@ function saveArea() {
   if (!A || !A.raw) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const d = { name: A.raw.name, bbox: A.raw.bbox, osm: A.raw.osm, buildings: A.raw.buildings, edits: A.edits, city: A.raw.city };
+    // a region is ~100+ MB of map data - one upload that size crashed the tab: store just its box (pieces are cached on disk)
+    const d = A.raw.city ? { name: A.raw.name, bbox: A.raw.bbox, edits: A.edits, city: true }
+      : { name: A.raw.name, bbox: A.raw.bbox, osm: A.raw.osm, buildings: A.raw.buildings, edits: A.edits };
     fetch('lastarea', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) }).catch(() => {});
   }, 500);
 }
 async function restoreArea() {
   let d = null;
   try { const r = await fetch('lastarea', { cache: 'no-store' }); if (r.ok) d = await r.json(); } catch (e) {}
+  if (d && d.city && Array.isArray(d.bbox) && !d.osm) { loadCity(d); return; }   // a region: re-read from the map cache (not awaited: loadCity waits for mapReady, set after this)
   if (!d || !Array.isArray(d.bbox) || !d.osm || !Array.isArray(d.osm.elements)) d = T98_SAMPLE;   // first run / no server: the built-in Rosslyn sample
   loadArea(d);
   if (Array.isArray(d.edits) && d.edits.length) { A.edits = d.edits; rebuild(); }   // closures / signal edits come back with the area
@@ -897,14 +900,14 @@ function reset() {
 // Every car in the city is simulated, but only the roads around the view get the full car-by-car sim; the rest runs
 // as a queue model (each road a first-in-first-out queue with a speed and an outflow). Panning moves the detailed
 // area. The city is warmed up first (queue model only, a few sim minutes) so it opens with traffic on every road.
-const CITY = { bbox: [38.80, -77.12, 38.995, -76.91], warmMin: 5, laneKm: 320 };
+const CITY = { minKm: 10, maxKm: 40, warmMin: 5, laneKm: 320 };   // region size: zoomed out = the view, capped at maxKm
 async function cityStart() {
   const s0 = S;
   hybridSetup(S);
   S.warming = true;
   $('busy').hidden = false;
   for (let m = 0; m < CITY.warmMin && S === s0; m++) {
-    $('busyMsg').textContent = `Filling the city with traffic... ${m}/${CITY.warmMin} min (${S.meso.count.toLocaleString()} cars)`;
+    $('busyMsg').textContent = `Filling the region with traffic... ${m}/${CITY.warmMin} min (${S.meso.count.toLocaleString()} cars)`;
     await new Promise((r) => setTimeout(r, 0));
     mesoWarm(S, S.vph, INSIDE, 60);
   }
@@ -933,24 +936,38 @@ function drawMeso() {
   }
   map.getSource('meso').setData(FC(f));
 }
-async function loadCity() {
-  const [s, w, n, e] = CITY.bbox, st = 0.095, els = new Map(), tiles = [];
+async function loadCity(saved) {
+  // the region: the view measured flat at the center (a tilted view's bounds reach the horizon), 10-40 km a side.
+  // saved = the last region coming back after a reload (only its box is stored - the map pieces are cached on disk)
+  const c = map.getCenter(), side = Math.min(CITY.maxKm, Math.max(CITY.minKm, viewKm()));
+  const dLat = side / 2 / 110.6, dLon = side / 2 / (111.3 * Math.cos((c.lat * Math.PI) / 180));
+  const bbox = saved ? saved.bbox : [c.lat - dLat, c.lng - dLon, c.lat + dLat, c.lng + dLon].map((v) => +v.toFixed(4));
+  const name = saved ? saved.name : `Region ${Math.round(side)} km around ${c.lat.toFixed(3)}, ${c.lng.toFixed(3)}`;
+  const [s, w, n, e] = bbox, st = 0.095, els = new Map(), tiles = [];
   for (let a = s; a < n - 1e-9; a += st) for (let b = w; b < e - 1e-9; b += st)
     tiles.push([a, b, Math.min(a + st, n), Math.min(b + st, e)].map((v) => +v.toFixed(4)));
   $('busy').hidden = false;
   try {
-    for (let k = 0; k < tiles.length; k++) {   // the OSM server takes at most 0.1 deg a request: the city in tiles
-      $('busyMsg').textContent = `Loading Washington DC from OpenStreetMap... ${k + 1}/${tiles.length}`;
-      const j = await overpass(tiles[k], false);
-      for (const x of j.elements) if (x.type === 'node' || (x.tags && x.tags.highway)) els.set(x.type + x.id, x);
-    }
-    $('busyMsg').textContent = `Building the road network (${els.size.toLocaleString()} map elements, ~20 s)...`;
+    // the OSM server takes at most 0.1 deg a request: the region in tiles, 3 at a time (first load ~30 s a tile, then cached)
+    let next = 0, done = 0;
+    const msg = () => { $('busyMsg').textContent = `Loading ${name} from OpenStreetMap... ${done}/${tiles.length} pieces`; };
+    msg();
+    await Promise.all([0, 1, 2].map(async () => {
+      while (next < tiles.length) {
+        const j = await overpass(tiles[next++], false);
+        for (const x of j.elements) if (x.type === 'node' || (x.tags && x.tags.highway)) els.set(x.type + x.id, x);
+        done++; msg();
+      }
+    }));
+    $('busyMsg').textContent = `Building the road network (${els.size.toLocaleString()} map elements)...`;
     await new Promise((r) => setTimeout(r, 50));
     await mapReady;
-    loadArea({ name: 'Washington DC (whole city)', bbox: CITY.bbox, osm: { elements: [...els.values()] }, buildings: [], city: true });
-    map.fitBounds([[w, s], [e, n]], { duration: 0 });
+    if (![...els.values()].some((x) => x.type === 'way')) throw new Error('No drivable roads in this view.');
+    loadArea({ name, bbox, osm: { elements: [...els.values()] }, buildings: [], city: true });
+    if (saved && Array.isArray(saved.edits) && saved.edits.length) { A.edits = saved.edits; rebuild(); }
+    if (!saved) map.fitBounds([[w, s], [e, n]], { duration: 0 });
   } catch (err) {
-    console.error(err); $('busyMsg').textContent = 'Could not load the city: ' + err.message;
+    console.error(err); $('busyMsg').textContent = 'Could not load the region: ' + err.message;
     setTimeout(() => { $('busy').hidden = true; }, 6000);
   }
 }
@@ -1197,7 +1214,7 @@ function drawDiag() {
 
 function drawStatus() {
   const st = netStats(S), t = Math.floor(S.t);
-  $('sCars').textContent = S.meso ? `${st.n} cars here + ${S.meso.count.toLocaleString()} in the city` : `${st.n} cars`;
+  $('sCars').textContent = S.meso ? `${st.n} cars here + ${S.meso.count.toLocaleString()} in the region` : `${st.n} cars`;
   $('sTime').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` + (running && S.rate < simSpeed * 0.8 ? ` (${S.rate.toFixed(1)}x, max)` : '');
   $('sMean').textContent = `${(st.mean * MS2KMH).toFixed(0)} km/h avg`;
   const bad = S.collisions + S.boxConflicts;
