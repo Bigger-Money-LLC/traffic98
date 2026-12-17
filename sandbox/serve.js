@@ -7,7 +7,8 @@
 // Run:  node serve.js   then open http://localhost:8098/map.html
 const http = require('http'), fs = require('fs'), path = require('path');
 const NZ = require('../local-work/normalize.js');
-const { osmQuery } = require('./osm.js');
+const { osmCellQuery } = require('./osm.js');
+const { cacheFile: osmCacheFile } = require('./osmcut.js');   // the cache file names; osmcut.js fills the cache from Geofabrik
 const crypto = require('crypto');
 const CAMS = require('./cams.js');
 const VA = require('./va511.js');
@@ -63,9 +64,7 @@ const OSM_HOSTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.
 const OSM_DIR = path.join(ROOT, 'data', 'osmcache'), OSM_DAYS = 30;   // same as the map page's browser cache
 async function osm(bbox, bld) {
   // bld: 0 roads, 1 roads + buildings, 2 buildings only (the map page asks for roads and buildings as separate grid squares)
-  let q = bld === 2 ? `[out:json][timeout:90];way["building"](${bbox.join(',')});out geom;` : osmQuery(bbox);
-  if (bld === 1) q = q.replace('out body;', 'out body;way["building"](' + bbox.join(',') + ');out geom;');
-  const f = path.join(OSM_DIR, crypto.createHash('sha1').update(q).digest('hex').slice(0, 16) + '.json');
+  const q = osmCellQuery(bbox, bld), f = osmCacheFile(q);
   if (fs.existsSync(f) && Date.now() - fs.statSync(f).mtimeMs < OSM_DAYS * 864e5) return { hit: true, body: fs.readFileSync(f) };
   // public servers are often full (429/502/504) or a mirror's database is down (200 with an error page):
   // ask all of them, retry the busy ones with backoff, first good answer wins and the rest are cancelled

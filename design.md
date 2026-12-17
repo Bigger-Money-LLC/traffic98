@@ -642,6 +642,14 @@ Justin: operator spots a jam, changes the road, sees if it's fixed. Built on the
   a node is now also a junction when ins > outs; merging into the same exit isn't a box conflict once one car is
   past the node. Caveat: random-walk demand -> "remove the Main/Chain Bridge signal" tests as better; needs real
   turning counts (11i) before trusting signal verdicts.
+- [x] OSM cache on one world grid. `map.html osmLoad` cuts every load into fixed squares (roads 0.05 deg, buildings
+  0.02 deg); each square: browser IndexedDB -> `serve.js` data/osmcache (file = sha1 of `osmCellQuery`) -> Overpass,
+  kept 30 days. Bulk fill from Geofabrik instead of Overpass: `cd sandbox && node osmcut.js district-of-columbia
+  maryland virginia` (any US state name, or `--file x.osm.pbf --poly x.poly`) writes the same cache files straight from
+  the extract - same squares, same JSON, file time = extract date so the 30-day refresh still applies. Regions are cut
+  together (border squares need both); only squares wholly inside the downloaded boundary are written, edge squares
+  stay on Overpass. Live squares newer than the extract are kept and compared. Re-run monthly to refresh.
+  `osmcuttest.js` compares cut squares with live Overpass.
 - [ ] Multi-lane + MOBIL, on-ramp merge
 - [ ] Obstructions: ghost car + mandatory lane change, center-line pass on one-lane streets (6b)
 - [ ] Rubbernecking: attractions, level-aware visibility, curiosity trait (6c)

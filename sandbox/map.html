@@ -1533,8 +1533,7 @@ async function overpass1(bbox, bld) {
     if (r.ok) { const j = await r.json(); j.cached = r.headers.get('X-Cache') === 'hit'; return j; }
     if (r.status !== 404) throw new Error((await r.text()) || 'HTTP ' + r.status);
   } catch (e) { if (location.protocol !== 'file:' && !/Failed to fetch/.test(e.message)) throw e; }
-  let q = bld === 2 ? `[out:json][timeout:90];way["building"](${bbox.join(',')});out geom;` : osmQuery(bbox);
-  if (bld === 1 || bld === true) q = q.replace('out body;', 'out body;way["building"](' + bbox.join(',') + ');out geom;');
+  const q = osmCellQuery(bbox, bld);
   const hosts = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
   return Promise.any(hosts.map(async (h) => {
     const r = await fetch(h, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });

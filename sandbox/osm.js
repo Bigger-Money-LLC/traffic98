@@ -20,6 +20,13 @@ function osmSpeed(tag, cls) {
 function osmQuery(bbox) {
   return `[out:json][timeout:90];way["highway"~"${OSM_HIGHWAY_RE}"](${bbox.join(',')});(._;>;);out body;`;
 }
+// the query behind one /osm request (map.html, serve.js and osmcut.js all build it here - its hash names the cache
+// file, so they must agree to the character). bld: 0 roads, 1 roads + buildings, 2 buildings only
+function osmCellQuery(bbox, bld) {
+  if (bld === 2) return `[out:json][timeout:90];way["building"](${bbox.join(',')});out geom;`;
+  const q = osmQuery(bbox);
+  return bld === 1 || bld === true ? q.replace('out body;', 'out body;way["building"](' + bbox.join(',') + ');out geom;') : q;
+}
 
 // Reversible lanes (oneway=reversible: I-395 / I-95 Express Lanes, Kennedy Expressway, ...): ONE direction at a
 // time, the whole facility the same way. OSM only says "reversible", so: before noon inbound toward the nearest
@@ -473,5 +480,5 @@ if (typeof module !== 'undefined') {
   Object.assign(globalThis, require('./tod.js'));
   Object.assign(globalThis, require('./trips.js'));
   Object.assign(globalThis, { createNetSim: N.createNetSim, stepNet: N.stepNet, turnAngle: N.turnAngle, nRng: N.nRng, addCar: N.addCar, sortEdges: N.sortEdges, netLeaderOf: N.netLeaderOf, laneKey: N.laneKey, behindInLane: N.behindInLane, pickLane: N.pickLane });
-  module.exports = { runScenario, OSM_CLASS, osmQuery, osmToBase, osmLonLat, osmRoute, osmEntries, osmDemand, laneFlow, PER_LANE, MAX_LANES, spawnTick, spawnInside, fillRoads };
+  module.exports = { runScenario, OSM_CLASS, osmQuery, osmCellQuery, osmToBase, osmLonLat, osmRoute, osmEntries, osmDemand, laneFlow, PER_LANE, MAX_LANES, spawnTick, spawnInside, fillRoads };
 }
