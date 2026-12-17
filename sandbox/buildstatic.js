@@ -14,6 +14,10 @@ const OUT = path.join(__dirname, '..', '_site');
   fs.copyFileSync(path.join(__dirname, 'data', 'arlington.js'), path.join(OUT, 'data', 'arlington.js'));
   const SC = path.join(__dirname, 'data', 'shared-calib.json');   // everyone's starting camera calibrations (sharedcal.js)
   if (fs.existsSync(SC)) fs.copyFileSync(SC, path.join(OUT, 'data', 'shared-calib.json'));
+  const PM = path.join(__dirname, 'data', 'pole-marks.json');   // pole spots the pick-a-direction panel starts from (twinui.js)
+  if (fs.existsSync(PM)) fs.copyFileSync(PM, path.join(OUT, 'data', 'pole-marks.json'));
+  const PT = path.join(__dirname, 'data', 'ptz-cams.json');   // cameras marked PTZ to start with (twinui.js, PTZ marks test)
+  if (fs.existsSync(PT)) fs.copyFileSync(PT, path.join(OUT, 'data', 'ptz-cams.json'));
   const CR = path.join(__dirname, 'data', 'calref');   // reference pictures the views' re-aim matches against (ENGINE.md L0)
   if (fs.existsSync(CR)) fs.cpSync(CR, path.join(OUT, 'data', 'calref'), { recursive: true });
   fs.writeFileSync(path.join(OUT, 'index.html'), '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=map.html"><a href="map.html">Traffic98</a>');

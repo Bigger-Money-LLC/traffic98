@@ -15,7 +15,10 @@ for (const [name, c] of Object.entries(shared)) {
   const e = idx[name], listed = e && e.lon != null ? [e.lon, e.lat] : c.at; if (!listed) continue;
   cams.push({ name, grp: (spot[name] || {}).grp || '', listed, hand: hv.map((v) => ({ lon: v.cam.lon, lat: v.cam.lat, yaw: v.cam.yaw })) });
 }
-cams.sort((a, b) => a.grp.localeCompare(b.grp) || a.name.localeCompare(b.name));
+// cameras marked PTZ (data/ptz-cams.json) go last, tagged PTZ: their pole spot still helps, their views don't stay put
+const PTZ = new Set(fs.existsSync('data/ptz-cams.json') ? JSON.parse(fs.readFileSync('data/ptz-cams.json', 'utf8')).cams : []);
+for (const c of cams) if (PTZ.has(c.name)) c.grp = 'PTZ';
+cams.sort((a, b) => (a.grp === 'PTZ') - (b.grp === 'PTZ') || a.grp.localeCompare(b.grp) || a.name.localeCompare(b.name));
 const html = `<!doctype html><meta charset="utf-8"><title>Camera spots on the aerial photo</title>
 <style>body{font:14px sans-serif;margin:12px;background:#222;color:#eee}.cam{display:inline-block;margin:6px;vertical-align:top;width:400px}
 .box{position:relative;width:400px;height:400px;overflow:hidden;background:#444;cursor:crosshair}.view{position:absolute;left:0;top:0;width:400px;height:400px;transform-origin:0 0}

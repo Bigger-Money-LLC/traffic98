@@ -1,0 +1,60 @@
+
+[all] 71 hand views on 71 marked cameras
+  pole vs listed: median 10.0 m, within 9 m 32/71 (45%)
+  pole vs your spot: median 8.7 m, within 5 m 25/71 (35%), within 9 m 36/71 (51%)
+  listed vs your spot: median 14.2 m, within 9 m 29/71 (41%); pole closer to your spot than listed 33/71 (46%), farther 17/71 (24%)
+  hand line-up (your view moved there, same middle): listed 39 px, pole 25 px; within 20 px listed 23/71 (32%), pole 33/71 (46%); pole better 28/71 (39%), worse 17/71 (24%)
+  video line-up (69 with traffic; higher = map lanes explain the moving cars better), after a small touch-up at each spot:
+    median score: your spot 1.409, pole 1.361, listed 1.299
+    pole vs listed: pole better 32/69 (46%), listed better 27/69 (39%)
+    pole vs your spot: pole better 22/69 (32%), yours better 37/69 (54%)
+    best of the three by the video: yours 33/69 (48%), pole 21/69 (30%), listed 15/69 (22%)
+    after the touch-up, px from your view: listed 40, pole 32, yours 18
+
+[hwy] 47 hand views on 47 marked cameras
+  pole vs listed: median 9.0 m, within 9 m 24/47 (51%)
+  pole vs your spot: median 9.1 m, within 5 m 17/47 (36%), within 9 m 23/47 (49%)
+  listed vs your spot: median 18.8 m, within 9 m 18/47 (38%); pole closer to your spot than listed 19/47 (40%), farther 13/47 (28%)
+  hand line-up (your view moved there, same middle): listed 38 px, pole 19 px; within 20 px listed 17/47 (36%), pole 26/47 (55%); pole better 16/47 (34%), worse 12/47 (26%)
+  video line-up (47 with traffic; higher = map lanes explain the moving cars better), after a small touch-up at each spot:
+    median score: your spot 1.216, pole 1.133, listed 1.216
+    pole vs listed: pole better 18/47 (38%), listed better 19/47 (40%)
+    pole vs your spot: pole better 15/47 (32%), yours better 24/47 (51%)
+    best of the three by the video: yours 20/47 (43%), pole 15/47 (32%), listed 12/47 (26%)
+    after the touch-up, px from your view: listed 41, pole 38, yours 19
+
+[int] 24 hand views on 24 marked cameras
+  pole vs listed: median 13.9 m, within 9 m 8/24 (33%)
+  pole vs your spot: median 8.7 m, within 5 m 8/24 (33%), within 9 m 13/24 (54%)
+  listed vs your spot: median 9.9 m, within 9 m 11/24 (46%); pole closer to your spot than listed 14/24 (58%), farther 4/24 (17%)
+  hand line-up (your view moved there, same middle): listed 42 px, pole 29 px; within 20 px listed 6/24 (25%), pole 7/24 (29%); pole better 12/24 (50%), worse 5/24 (21%)
+  video line-up (22 with traffic; higher = map lanes explain the moving cars better), after a small touch-up at each spot:
+    median score: your spot 1.589, pole 1.600, listed 1.390
+    pole vs listed: pole better 14/22 (64%), listed better 8/22 (36%)
+    pole vs your spot: pole better 7/22 (32%), yours better 13/22 (59%)
+    best of the three by the video: yours 13/22 (59%), pole 6/22 (27%), listed 3/22 (14%)
+    after the touch-up, px from your view: listed 38, pole 28, yours 17
+
+[still match today] 18 hand views on 18 marked cameras
+  pole vs listed: median 15.5 m, within 9 m 5/18 (28%)
+  pole vs your spot: median 8.7 m, within 5 m 8/18 (44%), within 9 m 10/18 (56%)
+  listed vs your spot: median 14.7 m, within 9 m 7/18 (39%); pole closer to your spot than listed 13/18 (72%), farther 3/18 (17%)
+  hand line-up (your view moved there, same middle): listed 76 px, pole 27 px; within 20 px listed 3/18 (17%), pole 7/18 (39%); pole better 11/18 (61%), worse 4/18 (22%)
+  video line-up (16 with traffic; higher = map lanes explain the moving cars better), after a small touch-up at each spot:
+    median score: your spot 1.784, pole 1.689, listed 1.415
+    pole vs listed: pole better 13/16 (81%), listed better 3/16 (19%)
+    pole vs your spot: pole better 6/16 (38%), yours better 7/16 (44%)
+    best of the three by the video: yours 8/16 (50%), pole 7/16 (44%), listed 1/16 (6%)
+    after the touch-up, px from your view: listed 91, pole 29, yours 20
+
+[pole more than 9 m from listed] 39 hand views on 39 marked cameras
+  pole vs listed: median 17.7 m, within 9 m 0/39 (0%)
+  pole vs your spot: median 9.7 m, within 5 m 11/39 (28%), within 9 m 18/39 (46%)
+  listed vs your spot: median 15.7 m, within 9 m 11/39 (28%); pole closer to your spot than listed 24/39 (62%), farther 11/39 (28%)
+  hand line-up (your view moved there, same middle): listed 56 px, pole 28 px; within 20 px listed 8/39 (21%), pole 16/39 (41%); pole better 20/39 (51%), worse 10/39 (26%)
+  video line-up (38 with traffic; higher = map lanes explain the moving cars better), after a small touch-up at each spot:
+    median score: your spot 1.365, pole 1.180, listed 1.241
+    pole vs listed: pole better 22/38 (58%), listed better 13/38 (34%)
+    pole vs your spot: pole better 12/38 (32%), yours better 20/38 (53%)
+    best of the three by the video: yours 17/38 (45%), pole 14/38 (37%), listed 7/38 (18%)
+    after the touch-up, px from your view: listed 63, pole 28, yours 18

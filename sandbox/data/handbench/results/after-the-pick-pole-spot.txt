@@ -1,0 +1,64 @@
+=== --marked
+hand views 71; right heading among the four (within 30 deg): 59/71 (83%)
+
+[all] 59 picks
+  heading off: median 9 deg; within 8: 23/59 (39%), within 15: 43/59 (73%)
+  tilt off: median |6| deg (pick minus hand 1); within 6: 32/59 (54%)
+  zoom: median width ratio 1.08; within x1.3: 30/59 (51%)
+  height off: median |6.7| m; camera spot off: median 14 m
+  road lines off (median px at 320 wide): as picked 86, heading only wrong 51, spot only wrong 55, tilt/zoom/height only wrong 58
+  within 20 px of the hand view: as picked 2/59 (3%), after a perfect turn 3/59 (5%), with the hand view's spot+tilt+zoom+height but picked heading 11/59 (19%)
+  with a second click (9 copies: tilt -6/0/+6 x zoom): median 63 px, within 40 px 13/59 (22%); and the heading nudged right too: median 50 px, within 40 px 22/59 (37%), within 20 px 10/59 (17%)
+  inside Snap's known reach (heading <= 20, tilt <= 6, zoom within x1.3): 17/59 (29%)
+
+[int] 17 picks
+  heading off: median 10 deg; within 8: 7/17 (41%), within 15: 11/17 (65%)
+  tilt off: median |6| deg (pick minus hand 3); within 6: 9/17 (53%)
+  zoom: median width ratio 0.88; within x1.3: 8/17 (47%)
+  height off: median |4.4| m; camera spot off: median 10 m
+  road lines off (median px at 320 wide): as picked 89, heading only wrong 53, spot only wrong 51, tilt/zoom/height only wrong 54
+  within 20 px of the hand view: as picked 0/17 (0%), after a perfect turn 0/17 (0%), with the hand view's spot+tilt+zoom+height but picked heading 4/17 (24%)
+  with a second click (9 copies: tilt -6/0/+6 x zoom): median 64 px, within 40 px 4/17 (24%); and the heading nudged right too: median 44 px, within 40 px 7/17 (41%), within 20 px 1/17 (6%)
+  inside Snap's known reach (heading <= 20, tilt <= 6, zoom within x1.3): 3/17 (18%)
+
+[hwy] 42 picks
+  heading off: median 9 deg; within 8: 16/42 (38%), within 15: 32/42 (76%)
+  tilt off: median |6| deg (pick minus hand 1); within 6: 23/42 (55%)
+  zoom: median width ratio 1.08; within x1.3: 22/42 (52%)
+  height off: median |8.3| m; camera spot off: median 19 m
+  road lines off (median px at 320 wide): as picked 85, heading only wrong 50, spot only wrong 55, tilt/zoom/height only wrong 59
+  within 20 px of the hand view: as picked 2/42 (5%), after a perfect turn 3/42 (7%), with the hand view's spot+tilt+zoom+height but picked heading 7/42 (17%)
+  with a second click (9 copies: tilt -6/0/+6 x zoom): median 63 px, within 40 px 9/42 (21%); and the heading nudged right too: median 52 px, within 40 px 15/42 (36%), within 20 px 9/42 (21%)
+  inside Snap's known reach (heading <= 20, tilt <= 6, zoom within x1.3): 14/42 (33%)
+=== --pole
+hand views 71; right heading among the four (within 30 deg): 66/71 (93%)
+
+[all] 66 picks
+  heading off: median 10 deg; within 8: 29/66 (44%), within 15: 48/66 (73%)
+  tilt off: median |6| deg (pick minus hand 2); within 6: 37/66 (56%)
+  zoom: median width ratio 1.08; within x1.3: 35/66 (53%)
+  height off: median |6.5| m; camera spot off: median 8 m
+  road lines off (median px at 320 wide): as picked 85, heading only wrong 49, spot only wrong 38, tilt/zoom/height only wrong 54
+  within 20 px of the hand view: as picked 2/66 (3%), after a perfect turn 2/66 (3%), with the hand view's spot+tilt+zoom+height but picked heading 14/66 (21%)
+  with a second click (9 copies: tilt -6/0/+6 x zoom): median 58 px, within 40 px 15/66 (23%); and the heading nudged right too: median 35 px, within 40 px 38/66 (58%), within 20 px 14/66 (21%)
+  inside Snap's known reach (heading <= 20, tilt <= 6, zoom within x1.3): 18/66 (27%)
+
+[int] 23 picks
+  heading off: median 13 deg; within 8: 8/23 (35%), within 15: 13/23 (57%)
+  tilt off: median |6| deg (pick minus hand 3); within 6: 13/23 (57%)
+  zoom: median width ratio 0.89; within x1.3: 12/23 (52%)
+  height off: median |2.8| m; camera spot off: median 9 m
+  road lines off (median px at 320 wide): as picked 101, heading only wrong 59, spot only wrong 38, tilt/zoom/height only wrong 52
+  within 20 px of the hand view: as picked 0/23 (0%), after a perfect turn 0/23 (0%), with the hand view's spot+tilt+zoom+height but picked heading 3/23 (13%)
+  with a second click (9 copies: tilt -6/0/+6 x zoom): median 65 px, within 40 px 3/23 (13%); and the heading nudged right too: median 35 px, within 40 px 14/23 (61%), within 20 px 2/23 (9%)
+  inside Snap's known reach (heading <= 20, tilt <= 6, zoom within x1.3): 3/23 (13%)
+
+[hwy] 43 picks
+  heading off: median 8 deg; within 8: 21/43 (49%), within 15: 35/43 (81%)
+  tilt off: median |6| deg (pick minus hand 1); within 6: 24/43 (56%)
+  zoom: median width ratio 1.08; within x1.3: 23/43 (53%)
+  height off: median |8.3| m; camera spot off: median 7 m
+  road lines off (median px at 320 wide): as picked 77, heading only wrong 49, spot only wrong 37, tilt/zoom/height only wrong 59
+  within 20 px of the hand view: as picked 2/43 (5%), after a perfect turn 2/43 (5%), with the hand view's spot+tilt+zoom+height but picked heading 11/43 (26%)
+  with a second click (9 copies: tilt -6/0/+6 x zoom): median 52 px, within 40 px 12/43 (28%); and the heading nudged right too: median 32 px, within 40 px 24/43 (56%), within 20 px 12/43 (28%)
+  inside Snap's known reach (heading <= 20, tilt <= 6, zoom within x1.3): 15/43 (35%)

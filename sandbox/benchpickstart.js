@@ -3,7 +3,8 @@
 // For every hand view whose right heading is among the four (the one a person would click = closest to the hand
 // heading), compare that start pose with the hand view: heading, tilt, zoom, height, and how far the road lines land
 // from where the hand view puts them (median pixels at 320 wide, ground points 15-120 m ahead that the hand view sees).
-// Usage: NODE_PATH=... node benchpickstart.js [--csv out.csv]
+// Usage: NODE_PATH=... node benchpickstart.js [--csv out.csv] [--marked] [--pole]
+//   --marked only cameras with a pole mark (data/handbench/pole-marks.txt); --pole also starts from the marked pole spot
 const R2 = require('module').createRequire('' + __dirname + '/x.js'); process.chdir(__dirname);
 const fs = require('fs');
 const src = fs.readFileSync('benchhand.js', 'utf8'), cut = src.indexOf('// ---------- run ----------');
@@ -27,11 +28,15 @@ function pixErr(hp, sp) {   // ground points the hand view sees (15-120 m ahead)
   }
   e.sort((a, b) => a - b); return e.length ? e[e.length >> 1] : null;
 }
+const marks = {};
+for (const l of fs.readFileSync('data/handbench/pole-marks.txt', 'utf8').split('\n')) { const q = l.match(/^(.*?)\s+pole (-?[\d.]+), (-?[\d.]+)/); if (q && !l.startsWith('#')) marks[q[1]] = [+q[3], +q[2]]; }
+const onlyMarked = process.argv.includes('--marked') || process.argv.includes('--pole'), usePole = process.argv.includes('--pole');
 const rows = [];
 for (const name of Object.keys(shared)) {
   const c = shared[name], hv = handViews(c); if (!hv.length) continue;
+  if (onlyMarked && !marks[name]) continue;
   const at = c.at || [hv[0].cam.lon, hv[0].cam.lat], a = areaFor(name, at[0], at[1]); if (!a) continue;
-  const g = toXY(a, at[0], at[1]), grp = group(name, c, a, g), cam = { name };
+  const g = usePole ? toXY(a, marks[name][0], marks[name][1]) : toXY(a, at[0], at[1]), grp = group(name, c, a, g), cam = { name };
   const L = CP.camPriors(cam, a.net, g).slice(0, 4);
   hv.forEach((v, vi) => {
     const k = W / (v.W || W), hg = toXY(a, v.cam.lon, v.cam.lat);

@@ -132,34 +132,40 @@ def snap(m, p, rounds=4, log=None):
         p = pn
     return p
 
-def coarse(m, p, yaws=range(-40, 41, 10), pitches=(-6, 0, 6), widen=0.7):
+def coarse(m, p, yaws=range(-40, 41, 10), pitches=(-6, 0, 6), widens=(0.7,)):
     # fan of wide-angle renders around the rough pose; one homography-RANSAC per candidate, keep the most inliers,
     # then solve the pose from that candidate's matches (the homography absorbs moderate pitch/zoom error)
     W, H = m['W'] * S, m['H'] * S; best = (0, p)
     for dy in yaws:
         for dp in pitches:
-            q = {**p, 'yaw': p['yaw'] + dy * D, 'pitch': p['pitch'] + dp * D, 'f': p['f'] * widen}
-            img, X, Y, ok = render(m, q)
-            if ok.sum() < 2000: continue
-            kv, ka = match(m['vid'], img)
-            if len(kv) < 12: continue
-            ia = np.clip(ka.round().astype(int), [0, 0], [W - 1, H - 1])
-            good = ok[ia[:, 1], ia[:, 0]] & (kv[:, 1] >= m['top'] * S)
-            G = np.c_[X[ia[:, 1], ia[:, 0]], Y[ia[:, 1], ia[:, 0]]][good]; uv = kv[good]
-            inl = ransac_pose(q, G, uv, W, H, th=8)
-            if inl.sum() > best[0]:
-                ps = solve({**q, 'f': q['f'] * S}, G[inl], uv[inl], W, H, prior_sig=(10, 3)) if inl.sum() >= 12 else None
-                if ps is not None: best = (int(inl.sum()), {**ps, 'f': ps['f'] / S})
+            for widen in widens:
+                q = {**p, 'yaw': p['yaw'] + dy * D, 'pitch': p['pitch'] + dp * D, 'f': p['f'] * widen}
+                img, X, Y, ok = render(m, q)
+                if ok.sum() < 2000: continue
+                kv, ka = match(m['vid'], img)
+                if len(kv) < 12: continue
+                ia = np.clip(ka.round().astype(int), [0, 0], [W - 1, H - 1])
+                good = ok[ia[:, 1], ia[:, 0]] & (kv[:, 1] >= m['top'] * S)
+                G = np.c_[X[ia[:, 1], ia[:, 0]], Y[ia[:, 1], ia[:, 0]]][good]; uv = kv[good]
+                inl = ransac_pose(q, G, uv, W, H, th=8)
+                if inl.sum() > best[0]:
+                    ps = solve({**q, 'f': q['f'] * S}, G[inl], uv[inl], W, H, prior_sig=(10, 3)) if inl.sum() >= 12 else None
+                    if ps is not None: best = (int(inl.sum()), {**ps, 'f': ps['f'] / S})
     return best
 
 
 def run(req):
-    global sess
+    global sess, S
     if not os.path.exists(MODEL):
         os.makedirs(os.path.dirname(MODEL), exist_ok=True)
         urllib.request.urlretrieve(URL, MODEL + '.part'); os.replace(MODEL + '.part', MODEL)
     if sess is None: sess = ort.InferenceSession(MODEL, providers=['CPUExecutionProvider'])
     W, H = int(req['W']), int(req['H'])
+    # Snap test (Justin, Dec 16; twinui "Snap test" switch, off by default): the video comes at full size, so it is
+    # matched as is instead of being blown up 2x from 320 wide (calbench NOTES.md Dec 10: at 320x240, 9/14 cams got
+    # <8 matches); the wider second try also tries zoom (calbench benchsnapreach.js: reach 62% -> 83% from pole picks)
+    plus = bool(req.get('plus'))
+    S = 1 if plus and W >= 480 else 2
     fr = [np.frombuffer(base64.b64decode(f), np.uint8).reshape(H, W, 4)[..., :3] for f in req['frames']]
     vid = np.median(np.stack(fr), 0).astype(np.uint8)
     aer = Image.open(io.BytesIO(base64.b64decode(req['aerial'].split(',', 1)[1]))).convert('RGB')
@@ -170,7 +176,8 @@ def run(req):
     t = time.time(); lg = []
     p1 = snap(m, p0, log=lg); n1 = lg[-1] if lg else 0; coarse_n = None
     if n1 < 40:   # weak lock from where the sliders are: fan out wider, snap from the best candidate, keep the stronger
-        coarse_n, pc = coarse(m, p0, yaws=range(-30, 31, 10), pitches=(-5, 0, 5))
+        coarse_n, pc = (coarse(m, p0, yaws=range(-20, 21, 10), pitches=(-5, 0, 5), widens=(0.5, 0.7, 1.0, 1.4)) if plus
+                        else coarse(m, p0, yaws=range(-30, 31, 10), pitches=(-5, 0, 5)))
         if coarse_n >= 12:
             lg2 = [coarse_n]; p2 = snap(m, pc, log=lg2)
             if lg2[-1] > n1: p1, n1, lg = p2, lg2[-1], lg2

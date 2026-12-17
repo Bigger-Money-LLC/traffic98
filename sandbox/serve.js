@@ -223,7 +223,7 @@ if (u.pathname === '/snap' && req.method === 'POST') {
   const out = await (snapQ = snapQ.catch(() => {}).then(() => new Promise((ok) => {
     const py = require('child_process').spawn(SNAP_PY, [path.join(ROOT, 'snap.py')], { windowsHide: true });
     let so = '', se = ''; py.stdout.on('data', (d) => (so += d)); py.stderr.on('data', (d) => (se += d));
-    const kill = setTimeout(() => py.kill(), 180e3);
+    const kill = setTimeout(() => py.kill(), 300e3);   // Snap test (full-size picture + zoom tries) runs longer
     py.on('error', (e) => { clearTimeout(kill); ok(JSON.stringify({ ok: false, error: 'python not found: ' + e.message })); });
     py.on('close', () => { clearTimeout(kill); ok(so.trim() || JSON.stringify({ ok: false, error: (se.trim().split('\n').pop() || 'snap failed') })); });
     py.stdin.on('error', () => {});   // python quit before reading the frames: 'close' reports its error instead

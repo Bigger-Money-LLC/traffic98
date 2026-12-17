@@ -1,0 +1,26 @@
+
+[all] 71 hand views (marked cameras)
+  panel pick from the pole     median  91 px; within 20 px   3%; within 40 px  11%
+  + where the middle looks     median  38 px; within 20 px   8%; within 40 px  56%
+  + that + height choice       median  39 px; within 20 px  13%; within 40 px  54%
+  4 matching point pairs       median  14 px; within 20 px  70%; within 40 px  90%
+
+[hwy] 47 hand views (marked cameras)
+  panel pick from the pole     median  78 px; within 20 px   4%; within 40 px  13%
+  + where the middle looks     median  38 px; within 20 px  11%; within 40 px  62%
+  + that + height choice       median  37 px; within 20 px  15%; within 40 px  57%
+  4 matching point pairs       median  10 px; within 20 px  81%; within 40 px  91%
+
+[int] 24 hand views (marked cameras)
+  panel pick from the pole     median 108 px; within 20 px   0%; within 40 px   8%
+  + where the middle looks     median  51 px; within 20 px   4%; within 40 px  46%
+  + that + height choice       median  45 px; within 20 px   8%; within 40 px  46%
+  4 matching point pairs       median  21 px; within 20 px  50%; within 40 px  88%
+
+[hand view still matches today] 18 hand views (marked cameras)
+  panel pick from the pole     median 108 px; within 20 px   0%; within 40 px  11%
+  + where the middle looks     median  45 px; within 20 px   0%; within 40 px  44%
+  + that + height choice       median  45 px; within 20 px  17%; within 40 px  44%
+  4 matching point pairs       median  24 px; within 20 px  44%; within 40 px  78%
+
+hand views today (all 139): still matches 44, moved 60, nothing saved to compare 33, no video today 2

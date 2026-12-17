@@ -65,6 +65,8 @@ document.querySelector('#cam .window-body').insertAdjacentHTML('beforeend', `
     <div class="row"><span class="note" id="twLockMsg" style="flex:1">Tip: click a spot in the video that already lines up to lock it. Sliders then pivot around it.</span><button id="twLockClr" disabled>Clear locks</button></div>
     <div class="btns"><button id="twAdjMap" title="Turn and tilt the map until it looks like the video (right-drag), put what the middle of the video shows in the middle of the map and the video's bottom edge at the map's bottom edge, then click: sets Direction, Tilt and Zoom from the map">Match map view</button><button id="twAdjSnap" title="Get it roughly right with the sliders, then Snap: matches the video against the aerial photo and locks the aim exactly (~10-40 s)">Snap</button><button id="twAdjSnapUndo" disabled title="Go back to the aim from before the last Snap">Undo snap</button><button id="twAdjAuto" title="Go back to the calibration the machine found">Back to auto</button><button id="twAdjDone">Done</button></div>
     <p class="note" id="twSnapMsg"></p>
+    <label class="note" title="Test (off by default): Snap gets the video at full size instead of 320 wide, and its wider second try also tries other zooms. PC only. Takes about 2-3 times longer."><input type="checkbox" id="twSnapPlus"> Snap test: full-size picture + also try zoom (slower)</label>
+    <label class="note" id="twPtzMarkL" hidden title="Marked: this camera is never placed or re-aimed by itself; when it swings back to a view you saved, that view comes back. Only in this browser."><input type="checkbox" id="twPtzMark"> PTZ camera (it swings): leave it to me</label>
   </div>
   <div id="twCalBox" hidden>
     <p class="note" id="twMsg"></p>
@@ -81,6 +83,7 @@ document.querySelector('#cam .window-body').insertAdjacentHTML('beforeend', `
   <div style="margin-top:4px" title="Every camera's picture on the map at full strength, even when unsure (the status line says so instead), with an outline and an arrow for where the open camera points, its heading and why it was chosen. Untick for the old dimming."><input type="checkbox" id="twShowAim" checked><label for="twShowAim">Show aim (full strength, outline and arrow)</label></div>
   <div class="btns" style="margin-top:4px"><button id="twPointBtn" title="Wrong way? Click this, then click the map where the middle of the picture looks. The picture turns and tilts there and is kept as your own view; Edit > Adjust view... only for fine-tuning after.">Point where it looks...</button></div>
   <div style="margin-top:4px" title="Test setting, off unless ticked. On: a camera with no hand view shows four small copies of its picture, each with the roads drawn for one of the four directions its roads suggest. Click the one that lines up; it is kept as your own view (only the direction is set - Point where it looks... nudges it). With this on, a new camera skips the automatic paint search."><input type="checkbox" id="twPickOn"><label for="twPickOn">Pick-a-direction panel (test)</label></div>
+  <div style="margin-top:4px" title="Test setting, off unless ticked. On: a camera marked PTZ (it swings between views) is left to you. It gets no pick-a-direction panel and is not placed or re-aimed by itself; when it swings back to a view you saved, that view comes back. 54 cameras start marked (from your hand views); Edit > Adjust view... has the tick to mark or unmark one."><input type="checkbox" id="twPtzOn"><label for="twPtzOn">PTZ marks (test)</label></div>
   <div id="twPick" hidden style="margin-top:4px">
     <p class="note" id="twPickMsg">Which one lines up with the picture? Click it. Hover to see its direction on the map.</p>
     <div id="twPickGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:4px"></div>
@@ -689,7 +692,7 @@ function adjOpen(on) {
   if (!tw.adj) { lockClear(); return; }
   helpOpen(false); moveOpen(false);
   if (tw.calib) { tw.calib = false; $('twCalBox').hidden = true; }
-  adjSync();
+  ptzMarkSync(); adjSync();
 }
 function adjApply(save, key) {   // sliders -> pose -> live rebuild (coalesced to one per frame while dragging)
   const p = tw.camP, V = tw.view; if (!tw.adj || !p || !V) return;
@@ -816,24 +819,30 @@ async function aerialFor(p) {   // the same z19 mosaic groundLoad uses, as a JPE
 }
 const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
 let snapBusy = false, snapPrev = null;
+// Snap test (Justin, Dec 16; off by default, PC only): full-size picture + a second try that also changes zoom
+// (calbench benchsnapreach.js: from pole-mark picks, zoom tries take Snap's reach from 62% to 83%)
+const snapPlus = () => !window.T98_STATIC && localStorage.getItem('twin:snapPlus') === '1';
+$('twSnapPlus').checked = snapPlus();
+$('twSnapPlus').onchange = () => localStorage.setItem('twin:snapPlus', $('twSnapPlus').checked ? '1' : '0');
 async function snapAim() {
   const p = tw.camP, V = tw.view, pg = PLANE_GEN, msg = (t) => { $('twSnapMsg').textContent = t; };
   if (snapBusy || !p || !V) return;
   snapBusy = true; $('twAdjSnap').disabled = true;
   try {
     msg('Snap: grabbing a few video frames...');
-    const frames = []; let fr0 = null;
+    const frames = []; let fr0 = null, plus = snapPlus();
+    const vv = vidOf(tw), fw = plus && vv && vv.videoWidth > PZ.W ? Math.min(960, vv.videoWidth) : PZ.W;
     for (let k = 0; k < 5; k++) {
-      const fr = grabFrame(tw);
+      const fr = grabFrame(tw, fw);
       if (fr && (!fr0 || fr.W === fr0.W)) { fr0 = fr0 || fr; frames.push(b64(new Uint8Array(fr.rgba.buffer.slice(0)))); }
       if (k < 4) await new Promise((ok) => setTimeout(ok, 500));
     }
     if (!fr0) throw new Error('no video picture (is the stream playing?)');
     msg('Snap: loading the aerial photo...');
     const aer = await aerialFor(p);
-    msg(window.T98_STATIC ? 'Snap: matching on this device (can take a minute or two on a phone)...' : 'Snap: matching the video to the aerial (10-40 s)...');
+    msg(window.T98_STATIC ? 'Snap: matching on this device (can take a minute or two on a phone)...' : (plus ? 'Snap test: matching the full-size video to the aerial, also trying zooms (about 1-2 min)...' : 'Snap: matching the video to the aerial (10-40 s)...'));
     const k = fr0.W / V.W, p0 = { x: p.x, y: p.y, h: p.h, yaw: p.yaw, pitch: p.pitch, roll: p.roll || 0, f: p.f * k };
-    const r = await fetch('snap', { method: 'POST', body: JSON.stringify({ W: fr0.W, H: fr0.H, top: fr0.top, frames, aerial: aer.jpg, aff: aer.aff, p: p0 }) }).then((x) => x.json());
+    const r = await fetch('snap', { method: 'POST', body: JSON.stringify({ W: fr0.W, H: fr0.H, top: fr0.top, frames, aerial: aer.jpg, aff: aer.aff, p: p0, plus: plus && fr0.W > PZ.W }) }).then((x) => x.json());
     if (r.error) throw new Error(r.error);
     if (!r.ok) { msg(`Snap couldn't lock on (${r.inliers} matching points, needs 20). Get the sliders closer - especially Direction and Zoom - and try again.`); return; }
     snapPrev = { ...p };
@@ -1367,10 +1376,10 @@ function twinStatus() {
 // (a periodic paint touch-up random-walked good aims 2-5 deg off, so it was removed).
 const PZ = { W: 320 };   // analysis size (width; height follows the video)
 const vidOf = (s) => (s === tw ? $('camV') : s.v);
-function grabFrame(s = tw) {
+function grabFrame(s = tw, w = PZ.W) {   // w: picture width (Snap test asks for the video's own size)
   const v = vidOf(s); if (!v || v.readyState < 2 || !v.videoWidth) return null;
-  const W = PZ.W, H = Math.round((PZ.W * v.videoHeight) / v.videoWidth);
-  const cv = s.ptzCv || (s.ptzCv = document.createElement('canvas'));
+  const W = w, H = Math.round((w * v.videoHeight) / v.videoWidth);
+  const cv = w === PZ.W ? (s.ptzCv || (s.ptzCv = document.createElement('canvas'))) : (s.snapCv || (s.snapCv = document.createElement('canvas')));
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   const c = cv.getContext('2d', { willReadFrequently: true });
   c.drawImage(v, 0, 0, W, H);
@@ -1453,9 +1462,42 @@ $('twPickOn').checked = pickOn();
 $('twPickOn').onchange = () => {
   localStorage.setItem('twin:pickPanel', $('twPickOn').checked ? '1' : '0');
   if (!$('twPickOn').checked) pickClose();
-  else if (tw.cam && !camManual(tw.cam.name)) pickStart(tw.cam);
+  else if (tw.cam && !camManual(tw.cam.name) && !ptzSkip(tw.cam.name)) pickStart(tw.cam);
 };
 const PK = { run: 0, list: null, cam: null, g: null };
+// Justin's pole marks (Dec 16): the pole base he clicked on the aerial photo for ~70 cameras. Starting the panel there
+// puts it close after a turn and a second click on 58% of his hand views, against 37% from the feed's listed spot
+// (calbench data/handbench/results/after-the-pick-pole-spot.txt). Used by this panel only.
+let POLES = null;
+// PTZ marks (test setting, off unless ticked, Dec 17): cameras that swing between views are left to the user - no
+// direction panel, no automatic placement (here or in the background, camfleet.js), and after a swing only a view he
+// saved comes back (reAim stops after its known-view step). Starting list data/ptz-cams.json (54 cameras, from his
+// hand views: views facing >25 deg apart, or none matching today's picture). Adjust view's tick overrides it, per browser.
+const ptzMarksOn = () => localStorage.getItem('twin:ptzMarksOn') === '1';
+let PTZL = null;
+async function ptzListLoad() {
+  if (PTZL) return PTZL;
+  try { const r = await fetch('data/ptz-cams.json', { cache: 'no-cache' }); PTZL = new Set(r.ok ? (await r.json()).cams || [] : []); } catch (e) { PTZL = new Set(); }
+  return PTZL;
+}
+ptzListLoad();
+const ptzOwn = () => { try { return JSON.parse(localStorage.getItem('twin:ptzMark') || '{}') || {}; } catch (e) { return {}; } };
+function ptzMarked(name) { if (!name) return false; const o = ptzOwn(); return name in o ? !!o[name] : !!(PTZL && PTZL.has(name)); }
+function ptzSkip(name) { return ptzMarksOn() && ptzMarked(name); }   // camfleet.js uses it too
+function ptzMarkSync() { $('twPtzMarkL').hidden = !ptzMarksOn() || !tw.cam; if (tw.cam) $('twPtzMark').checked = ptzMarked(tw.cam.name); }
+$('twPtzOn').checked = ptzMarksOn();
+$('twPtzOn').onchange = () => { localStorage.setItem('twin:ptzMarksOn', $('twPtzOn').checked ? '1' : '0'); ptzMarkSync(); if ($('twPtzOn').checked && tw.cam && ptzMarked(tw.cam.name)) pickClose(); };
+$('twPtzMark').onchange = () => {
+  const c = tw.cam; if (!c) return;
+  const o = ptzOwn(); o[c.name] = $('twPtzMark').checked; localStorage.setItem('twin:ptzMark', JSON.stringify(o));
+  if (o[c.name]) pickClose();
+  autoMsg(o[c.name] ? 'Marked PTZ: this camera is left to you. It is not placed or re-aimed by itself; a view you saved comes back when it swings back to it.' : 'No longer marked PTZ: it is placed and re-aimed by itself again.');
+};
+async function polesLoad() {
+  if (POLES) return POLES;
+  try { POLES = typeof fetch === 'function' ? ((await fetch('data/pole-marks.json').then((r) => (r.ok ? r.json() : {}))).cams || {}) : {}; } catch (e) { POLES = {}; }
+  return POLES;
+}
 function pickClose() {
   PK.run++; const was = tw.pick; tw.pick = false; PK.list = null;
   if (!was) return;   // panel never opened (the setting is off): touch nothing
@@ -1515,7 +1557,8 @@ async function pickStart(c, asked = false) {
   for (let k = 0; k < 30 && !fr && alive(); k++) { fr = grabFrame(); if (!fr) await new Promise((ok) => setTimeout(ok, 500)); }
   if (!alive()) return;
   if (!tw.camP && !tw.estP && vE.videoWidth) estimateCam(tw, vE.videoWidth, vE.videoHeight);
-  const g = toXYp(c.lon, c.lat), L = camPriors(c, A.net, g).slice(0, 4);
+  const pole = (await polesLoad())[c.name]; if (!alive()) return;
+  const g = pole ? toXYp(pole[0], pole[1]) : toXYp(c.lon, c.lat), L = camPriors(c, A.net, g).slice(0, 4);
   if (!fr || !L.length) {
     pickClose();
     autoMsg(!L.length ? 'No roads close enough to suggest a direction - Point where it looks... sets it by hand.' : 'The video gives no picture to preview - Point where it looks... sets it by hand.');
@@ -1523,7 +1566,7 @@ async function pickStart(c, asked = false) {
   }
   PK.list = L; PK.cam = c; PK.g = g;
   const roads = pickRoads({ x: g.x, y: g.y });
-  $('twPickMsg').textContent = 'Which one lines up with the picture? Click it. Hover to see its direction on the map.';
+  $('twPickMsg').textContent = (pole ? 'Starting from your pole mark. ' : '') + 'Which one lines up with the picture? Click it. Hover to see its direction on the map.';
   L.forEach((q, i) => {
     const p = camPriorPose(c, A.net, g, fr.W, fr.H, i, L); if (!p) return;
     const box = document.createElement('div'); box.style.cursor = 'pointer';
@@ -1843,6 +1886,11 @@ async function reAim(fr, th, s = tw) {
     const was = s.vi; useView(bi, false, s); P.prev = was;
     holdView(false, s); if (win) $('twPtzBox').hidden = bi === was;
     say(s, `The camera moved back to a view it had before - using that view's saved calibration.`);
+    return;
+  }
+  if (ptzSkip(cam0 && cam0.name)) {   // marked PTZ (test setting): no re-aim; parked until a saved view matches again
+    P.lost = true;
+    say(s, 'The camera swung to a view with no saved aim. It is marked PTZ, so it was not re-aimed; your saved view comes back when it swings back. Point where it looks... sets this one by hand.');
     return;
   }
   // 2. re-aim from a reference picture of one of this camera's calibrated views (ENGINE.md L0): a PTZ move only turns
@@ -2165,17 +2213,19 @@ function twinOpenCam(c) {   // called by openCam: load this camera's saved calib
       const done = (ok) => { if (tw.cam !== c) return;
         if (ok || !saved.cam) loadCamModel(saved);   // a trim-only save lives in lon/lat: it needs no roads
         else autoMsg('Could not load the roads around this camera - the overlay needs them.');
-        if (ok && pickOn() && !camManual(c.name)) pickStart(c);   // machine aims only: still offer the four directions
+        if (ok && pickOn() && !camManual(c.name) && !ptzSkip(c.name)) pickStart(c);   // machine aims only: still offer the four directions
       };
       ensureCamArea(c).then(done, () => done(false));
     };
     if (v.videoWidth) go(); else { v.addEventListener('loadedmetadata', go, { once: true }); setTimeout(go, 5000); }   // a dead stream must not strand the saved trim
     return;
   }
-  if (!saved) {   // first time: calibrate itself from the picture (roads + road paint, then traffic as fallback);
+  if (!saved) ptzListLoad().then(() => {   // first time: calibrate itself from the picture (roads + road paint, then traffic as fallback);
+    if (tw.cam !== c) return;
+    if (ptzSkip(c.name)) return autoMsg('Marked PTZ: not placed by itself. Point where it looks... or Adjust view... sets it by hand.');
     if (pickOn()) pickStart(c);   // test setting: four direction previews to click instead of the paint search
     else autoChain(c);   // Help calibrate stays one click away as the manual path if the chain cannot settle one
-  }
+  });
   if (saved && A) tw.pairs = saved.pairs.map((p) => { const g = toXYp(p.ll[0], p.ll[1]); return { img: p.img, ll: p.ll, gnd: [g.x, g.y] }; });
   const v = $('camV');
   if (tw.pairs.length >= 4) { if (v.videoWidth) refit(); else v.addEventListener('loadedmetadata', refit, { once: true }); }

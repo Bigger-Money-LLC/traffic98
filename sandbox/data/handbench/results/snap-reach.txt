@@ -1,0 +1,30 @@
+
+[all] 66 picks from the pole mark
+  picture the aerial covers (ground within 150 m): median 88%; under half 3/66 (5%)
+  start vs your view: same ground 66%, size ratio x1.33, turn 6 deg; camera height off 6.5 m
+  matchable at the start (overlap>=40%, size within x1.4, turn<=15): 34/66 (52%)
+  with Snap's own fan (heading/tilt only):                     41/66 (62%)
+  if the fan also tried zoom:                                   56/66 (85%)
+  zoom, heading only -20..+20 (about 3x Snap's fan):            55/66 (83%)
+  if the fan also tried zoom and height:                        57/66 (86%)
+  why Snap's fan misses (25): size off 19/25 (76%), too little same ground 13/25 (52%), turned 10/25 (40%)
+
+[hwy] 43 picks from the pole mark
+  picture the aerial covers (ground within 150 m): median 84%; under half 3/43 (7%)
+  start vs your view: same ground 72%, size ratio x1.23, turn 5 deg; camera height off 8.3 m
+  matchable at the start (overlap>=40%, size within x1.4, turn<=15): 26/43 (60%)
+  with Snap's own fan (heading/tilt only):                     30/43 (70%)
+  if the fan also tried zoom:                                   37/43 (86%)
+  zoom, heading only -20..+20 (about 3x Snap's fan):            37/43 (86%)
+  if the fan also tried zoom and height:                        37/43 (86%)
+  why Snap's fan misses (13): size off 10/13 (77%), too little same ground 7/13 (54%), turned 4/13 (31%)
+
+[int] 23 picks from the pole mark
+  picture the aerial covers (ground within 150 m): median 93%; under half 0/23 (0%)
+  start vs your view: same ground 62%, size ratio x1.60, turn 8 deg; camera height off 2.8 m
+  matchable at the start (overlap>=40%, size within x1.4, turn<=15): 8/23 (35%)
+  with Snap's own fan (heading/tilt only):                     11/23 (48%)
+  if the fan also tried zoom:                                   19/23 (83%)
+  zoom, heading only -20..+20 (about 3x Snap's fan):            18/23 (78%)
+  if the fan also tried zoom and height:                        20/23 (87%)
+  why Snap's fan misses (12): size off 9/12 (75%), too little same ground 6/12 (50%), turned 6/12 (50%)

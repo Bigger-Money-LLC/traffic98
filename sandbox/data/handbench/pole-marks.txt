@@ -1,0 +1,74 @@
+# Justin's pole-base marks from local-work/calbench/spotcheck.html, Dec 16 2026 (pasted 16:12Z, verbatim).
+# Each line: camera name, pole lat, lon, distance from the listed spot, distance from his hand spot.
+# Aerial photos lean, so a mark can be a few metres off the true base.
+I-495  / MM 47.4 / SB  pole 38.904139, -77.216493  13.5 m from listed, 10.7 m from yours
+I-495  / MM 49.9 / NB  pole 38.871737, -77.220141  0.8 m from listed, 0.8 m from yours
+I-495  / MM 48.9 / SB  pole 38.884839, -77.221884  2.5 m from listed, 79.7 m from yours
+I-495 / MM 46.1 / SB  pole 38.925985, -77.214142  3.7 m from listed, 34.1 m from yours
+I-495 / MM 48.2 / SB  pole 38.892798, -77.216787  10.0 m from listed, 8.1 m from yours
+I-495 / MM 49 / NB  pole 38.881347, -77.221798  0.4 m from listed, 36.7 m from yours
+I-495 / MM 56.5 / SB  pole 38.790781, -77.173024  30.6 m from listed, 30.7 m from yours
+I-495 / MM 50.1 / SB  pole 38.866635, -77.220932  28.7 m from listed, 33.8 m from yours
+I-66  MM 74.3 / WB  pole 38.898780, -77.076242  9.6 m from listed, 47.7 m from yours
+I-66  / MM 69.4 / WB  pole 38.885571, -77.154603  6.8 m from listed, 6.9 m from yours
+I-66 / MM 64.8 / EB  pole 38.884676, -77.222642  14.7 m from listed, 6.5 m from yours
+I-66 / MM 66.1 / WB  pole 38.893099, -77.207527  6.7 m from listed, 3.3 m from yours
+I-66 / MM 65.3 / WB  pole 38.889030, -77.214749  4.8 m from listed, 4.8 m from yours
+I-66 / MM 67.2 / EB  pole 38.900067, -77.185508  3.7 m from listed, 20.0 m from yours
+I-66 / MM 67.8 / EB  pole 38.897603, -77.177758  6.6 m from listed, 7.0 m from yours
+I-66 / MM 68.7 / WB  pole 38.890255, -77.164022  36.7 m from listed, 3.4 m from yours
+I-66 / MM 69.8 / EB  pole 38.882295, -77.146021  23.6 m from listed, 21.9 m from yours
+I-66 / MM 69.1 / EB  pole 38.887003, -77.160451  30.3 m from listed, 14.8 m from yours
+I-66 / MM 70.3 / WB  pole 38.880077, -77.138518  18.5 m from listed, 9.1 m from yours
+I-66 / MM 71.7 / WB  pole 38.887004, -77.117407  7.7 m from listed, 39.1 m from yours
+I-66 / MM 72.9 / WB  pole 38.895682, -77.099561  17.4 m from listed, 9.9 m from yours
+I-66 / MM 74.9 /WB  pole 38.897702, -77.068501  35.4 m from listed, 5.3 m from yours
+I-66 / MM 74.8 / WB  pole 38.898197, -77.069198  0.4 m from listed, 0.8 m from yours
+I-95 / MM 169.8 / NB  pole 38.779066, -77.178904  8.0 m from listed, 24.6 m from yours
+I-95 / MM 174.1 / SB  pole 38.801603, -77.113295  11.9 m from listed, 70.8 m from yours
+I-95 / MM 174.5 / SB  pole 38.803202, -77.106031  0.7 m from listed, 3.1 m from yours
+I-95 / MM 174.8 / SB  pole 38.803309, -77.099150  7.9 m from listed, 2.1 m from yours
+I-95 / MM 177.1 / NB  pole 38.794069, -77.057929  3.9 m from listed, 16.8 m from yours
+I-95 / MM 176.5 /SB  pole 38.797852, -77.066574  8.4 m from listed, 13.3 m from yours
+I-95 / MM 177.3 / SB  pole 38.794849, -77.055117  1.6 m from listed, 27.9 m from yours
+RT-613 / MM 5.5 / NB  pole 38.793777, -77.136932  16.4 m from listed, 13.2 m from yours
+RT-650 / MM 3.3 / NB  pole 38.866610, -77.227366  1.2 m from listed, 20.1 m from yours
+RT-613 / MM 6.1 / NB  pole 38.773475, -77.132713  35.3 m from listed, 3.7 m from yours
+US-50 / MM 75.2 / WB  pole 38.865603, -77.240397  2.5 m from listed, 3.3 m from yours
+US-29 / MM 238 / NB  pole 38.872102, -77.262883  6.7 m from listed, 6.7 m from yours
+US-50 / MM 78.9 / EB  pole 38.869562, -77.174389  2.2 m from listed, 2.1 m from yours
+US-50 / MM 77 / EB  pole 38.865730, -77.208102  26.9 m from listed, 2.9 m from yours
+VA-123 / MM 22.6 / SB  pole 38.920053, -77.226041  1.4 m from listed, 3.5 m from yours
+VA-123 / MM 24.3 / NB  pole 38.931584, -77.199387  33.3 m from listed, 4.2 m from yours
+VA-241 / MM 1.2 / SB  pole 38.798780, -77.080086  14.8 m from listed, 11.1 m from yours
+VA-236 / MM 9.0 / WB  pole 38.822738, -77.162988  34.7 m from listed, 3.8 m from yours
+VA-241 / MM 1.5 / NB  pole 38.801808, -77.078160  21.1 m from listed, 209.8 m from yours
+VA-27 / MM 1.6 / WB  pole 38.869524, -77.061412  9.0 m from listed, 9.7 m from yours
+VA-617 / MM 9.7 / SB  pole 38.806927, -77.184628  33.3 m from listed, 0.4 m from yours
+VA-7 / MM 62.6 / EB  pole 38.894471, -77.190356  33.1 m from listed, 3.9 m from yours
+VA-7 / MM 65 / WB  pole 38.872414, -77.156030  11.5 m from listed, 11.3 m from yours
+VA-7 / MM 65.1 / WB  pole 38.870098, -77.154463  0.7 m from listed, 3.6 m from yours
+Army Navy Dr at South Eads St  pole 38.865051, -77.054530  14.2 m from listed, 13.8 m from yours
+26th Rd S at South Glebe Rd  pole 38.844988, -77.078270  17.8 m from listed, 4.2 m from yours
+Braddock Rd & Backlick Rd (NW Corner)  pole 38.812021, -77.186646  1.9 m from listed, 3.7 m from yours
+Army Navy Dr at South Hayes St  pole 38.865325, -77.058618  9.2 m from listed, 10.1 m from yours
+I-395 SB at 14th St. Bridge  pole 38.873848, -77.044342  14.0 m from listed, 12.2 m from yours
+Lee Hwy /EB/ at North Fort Myer Dr  pole 38.899014, -77.072118  4.3 m from listed, 2.9 m from yours
+LEE HWY AT N KIRKWOOD ST  pole 38.895937, -77.095878  45.4 m from listed, 9.7 m from yours
+Lee Hwy at Fairfax Dr  pole 38.887420, -77.161833  24.0 m from listed, 15.8 m from yours
+LEE HWY AT N. GLEBE RD.  pole 38.897711, -77.123747  21.8 m from listed, 10.0 m from yours
+LEE HWY AT N. HARRISON ST.  pole 38.896319, -77.137692  3.0 m from listed, 9.7 m from yours
+Lee Hwy at Sycamore St  pole 38.890499, -77.156283  14.4 m from listed, 6.7 m from yours
+US-1 / SB / at Franklin St.  pole 38.798555, -77.052091  9.4 m from listed, 4.4 m from yours
+US-1 / SB / at Beacon Hill Rd.  pole 38.772301, -77.081582  4.0 m from listed, 19.1 m from yours
+US-1 / NB / at Sherwood Hall  pole 38.742288, -77.085237  7.0 m from listed, 7.3 m from yours
+US-1 / NB / at Lockheed Blvd.  pole 38.758944, -77.083669  17.6 m from listed, 10.3 m from yours
+US-1 / NB / at Frye Rd.  pole 38.727142, -77.112178  12.2 m from listed, 8.7 m from yours
+SHIRLINGTON RD. AT CAMPBELL ST.  pole 38.840627, -77.085951  11.9 m from listed, 5.6 m from yours
+S. GLEBE RD. AT SHIRLINGTON RD.  pole 38.851538, -77.085463  19.5 m from listed, 19.8 m from yours
+S. GLEBE RD. AT EADS ST.  pole 38.842651, -77.054643  15.6 m from listed, 0.8 m from yours
+S. GLEBE RD. AT I395 (OFF) RAMPLEE HWY AT MONROE ST  pole 38.896010, -77.104493  6.8 m from listed, 20.7 m from yours
+S. GLEBE RD. AT 12TH ST.  pole 38.859451, -77.091751  15.2 m from listed, 0.4 m from yours
+S Glebe Rd at Potomac Rd  pole 38.842811, -77.050030  5.2 m from listed, 2.1 m from yours
+RT-644 / EB / Fleet Dr.  pole 38.780253, -77.155890  2.5 m from listed, 1.5 m from yours
+RT-644 / SB / Beulah St.  pole 38.781992, -77.146092  21.3 m from listed, 8.1 m from yours
