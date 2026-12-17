@@ -84,6 +84,7 @@ document.querySelector('#cam .window-body').insertAdjacentHTML('beforeend', `
   <div class="btns" style="margin-top:4px"><button id="twPointBtn" title="Wrong way? Click this, then click the map where the middle of the picture looks. The picture turns and tilts there and is kept as your own view; Edit > Adjust view... only for fine-tuning after.">Point where it looks...</button></div>
   <div style="margin-top:4px" title="Test setting, off unless ticked. On: a camera with no hand view shows four small copies of its picture, each with the roads drawn for one of the four directions its roads suggest. Click the one that lines up; it is kept as your own view (only the direction is set - Point where it looks... nudges it). With this on, a new camera skips the automatic paint search."><input type="checkbox" id="twPickOn"><label for="twPickOn">Pick-a-direction panel (test)</label></div>
   <div style="margin-top:4px" title="Test setting, off unless ticked. On: a camera marked PTZ (it swings between views) is left to you. It gets no pick-a-direction panel and is not placed or re-aimed by itself; when it swings back to a view you saved, that view comes back. 54 cameras start marked (from your hand views); Edit > Adjust view... has the tick to mark or unmark one."><input type="checkbox" id="twPtzOn"><label for="twPtzOn">PTZ marks (test)</label></div>
+  <div style="margin-top:4px" title="Test setting, off unless ticked. PC only. On: after you pick a direction for an intersection camera, Snap runs by itself (the faster kind, without the zoom tries) and its answer is kept only when it locks on. Highway cameras and PTZ-marked cameras are skipped: on your hand views Snap halved the miss at intersections but made highways worse. If the aim changes while it runs, its answer is dropped. Undo snap in Adjust view... goes back."><input type="checkbox" id="twAutoSnapOn"><label for="twAutoSnapOn">Auto Snap at intersections (test)</label></div>
   <div id="twPick" hidden style="margin-top:4px">
     <p class="note" id="twPickMsg">Which one lines up with the picture? Click it. Hover to see its direction on the map.</p>
     <div id="twPickGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:4px"></div>
@@ -824,13 +825,14 @@ let snapBusy = false, snapPrev = null;
 const snapPlus = () => !window.T98_STATIC && localStorage.getItem('twin:snapPlus') === '1';
 $('twSnapPlus').checked = snapPlus();
 $('twSnapPlus').onchange = () => localStorage.setItem('twin:snapPlus', $('twSnapPlus').checked ? '1' : '0');
-async function snapAim() {
-  const p = tw.camP, V = tw.view, pg = PLANE_GEN, msg = (t) => { $('twSnapMsg').textContent = t; };
+async function snapAim(o = {}) {   // o.auto: run by itself after a pick (Auto Snap test): plain Snap, answer dropped if the aim changed meanwhile
+  const auto = o.auto === true, p = tw.camP, V = tw.view, pg = PLANE_GEN, cam0 = tw.cam, s0 = p && JSON.stringify(p);
+  const msg = (t) => { $('twSnapMsg').textContent = t; if (auto) autoMsg(t); };
   if (snapBusy || !p || !V) return;
   snapBusy = true; $('twAdjSnap').disabled = true;
   try {
-    msg('Snap: grabbing a few video frames...');
-    const frames = []; let fr0 = null, plus = snapPlus();
+    msg(auto ? 'Auto Snap: lining the picked direction up with the aerial photo...' : 'Snap: grabbing a few video frames...');
+    const frames = []; let fr0 = null, plus = !auto && snapPlus();
     const vv = vidOf(tw), fw = plus && vv && vv.videoWidth > PZ.W ? Math.min(960, vv.videoWidth) : PZ.W;
     for (let k = 0; k < 5; k++) {
       const fr = grabFrame(tw, fw);
@@ -844,14 +846,15 @@ async function snapAim() {
     const k = fr0.W / V.W, p0 = { x: p.x, y: p.y, h: p.h, yaw: p.yaw, pitch: p.pitch, roll: p.roll || 0, f: p.f * k };
     const r = await fetch('snap', { method: 'POST', body: JSON.stringify({ W: fr0.W, H: fr0.H, top: fr0.top, frames, aerial: aer.jpg, aff: aer.aff, p: p0, plus: plus && fr0.W > PZ.W }) }).then((x) => x.json());
     if (r.error) throw new Error(r.error);
-    if (!r.ok) { msg(`Snap couldn't lock on (${r.inliers} matching points, needs 20). Get the sliders closer - especially Direction and Zoom - and try again.`); return; }
+    if (auto && (tw.cam !== cam0 || tw.camP !== p || JSON.stringify(p) !== s0)) return msg('Auto Snap: the aim changed while it ran, so its answer was not used.');
+    if (!r.ok) { msg(auto ? `Auto Snap couldn't lock on (${r.inliers} matching points), so the picked direction stays. Point where it looks... or Adjust view... nudges it.` : `Snap couldn't lock on (${r.inliers} matching points, needs 20). Get the sliders closer - especially Direction and Zoom - and try again.`); return; }
     snapPrev = { ...p };
     const q = r.p; Object.assign(p, { x: q.x, y: q.y, h: q.h, yaw: q.yaw, pitch: q.pitch, roll: q.roll, f: q.f / k });
     const v = tw.views[tw.vi]; if (v) v.manual = true;   // treat like a hand-set aim
     if (pg !== PLANE_GEN) return msg('The map area changed during Snap - try again.');
     setCamModel(p, V.W, V.H, true); adjSync(); $('twAdjSnapUndo').disabled = false;
-    msg(`Snapped: ${r.inliers} matching points (${(r.ms / 1000).toFixed(0)} s)${r.inliers < 40 ? ' - weak lock, check it by eye' : ''}. Undo snap if it looks worse.`);
-  } catch (err) { msg('Snap failed: ' + (err.message || err)); }
+    msg(`${auto ? 'Auto Snap: snapped' : 'Snapped'}: ${r.inliers} matching points (${(r.ms / 1000).toFixed(0)} s)${r.inliers < 40 ? ' - weak lock, check it by eye' : ''}. ${auto ? 'If it looks worse, Adjust view... has Undo snap.' : 'Undo snap if it looks worse.'}`);
+  } catch (err) { msg((auto ? 'Auto Snap failed, so the picked direction stays: ' : 'Snap failed: ') + (err.message || err)); }
   finally { snapBusy = false; $('twAdjSnap').disabled = false; }
 }
 $('twAdjSnap').onclick = snapAim;
@@ -1485,6 +1488,18 @@ const ptzOwn = () => { try { return JSON.parse(localStorage.getItem('twin:ptzMar
 function ptzMarked(name) { if (!name) return false; const o = ptzOwn(); return name in o ? !!o[name] : !!(PTZL && PTZL.has(name)); }
 function ptzSkip(name) { return ptzMarksOn() && ptzMarked(name); }   // camfleet.js uses it too
 function ptzMarkSync() { $('twPtzMarkL').hidden = !ptzMarksOn() || !tw.cam; if (tw.cam) $('twPtzMark').checked = ptzMarked(tw.cam.name); }
+// Auto Snap test (Justin, Dec 17; off by default, PC only): after a pick, intersection cameras get a plain Snap by
+// themselves. Snap bench on Soap (benchsnap.py, 28 hand views): intersections 108 -> 53 px median, highways 89 -> 151
+// (Snap was rarely sure there and mostly wrong when it was); the zoom tries took 2.5x as long for no gain.
+const autoSnapOn = () => !window.T98_STATIC && localStorage.getItem('twin:autoSnap') === '1';
+$('twAutoSnapOn').checked = autoSnapOn();
+$('twAutoSnapOn').onchange = () => localStorage.setItem('twin:autoSnap', $('twAutoSnapOn').checked ? '1' : '0');
+function snapKind(c, g) {   // the Snap bench's split (benchhand.js group()): 'ptz' | 'hwy' | 'int'
+  if (!c || !c.name || ptzMarked(c.name)) return 'ptz';
+  if (/\bMM\b/i.test(c.name)) return 'hwy';
+  if (/\bat\b/i.test(c.name)) return 'int';
+  return A && A.net && typeof camClass === 'function' && camClass(c, A.net, g || toXYp(c.lon, c.lat)) === 'freeway' ? 'hwy' : 'int';
+}
 $('twPtzOn').checked = ptzMarksOn();
 $('twPtzOn').onchange = () => { localStorage.setItem('twin:ptzMarksOn', $('twPtzOn').checked ? '1' : '0'); ptzMarkSync(); if ($('twPtzOn').checked && tw.cam && ptzMarked(tw.cam.name)) pickClose(); };
 $('twPtzMark').onchange = () => {
@@ -1587,6 +1602,7 @@ function pickUse(i) {   // set the picked direction and keep it as a hand view -
   if (!c || c !== tw.cam || !L || !A || !V.videoWidth) return pickClose();
   const W = V.videoWidth, H = V.videoHeight, p = camPriorPose(c, A.net, PK.g, W, H, i, L);
   if (!p) return pickClose();
+  const snapAfter = autoSnapOn() && snapKind(c, PK.g) === 'int';
   cancelAuto(); pointOpen(false);
   const fr = grabFrame();
   if (tw.ptz.held) holdView(false, tw);
@@ -1597,6 +1613,7 @@ function pickUse(i) {   // set the picked direction and keep it as a hand view -
   pickClose();
   if (tw.adj) adjSync();
   autoMsg(`Direction ${i + 1} set (facing ${compassOf(p.yaw)}°) and kept as your view. A bit off? Point where it looks... turns it; Adjust view... for tilt and zoom.`);
+  if (snapAfter) snapAim({ auto: true });
 }
 $('twPickNone').onclick = () => { pickClose(); pointOpen(true); };
 $('twPickClose').onclick = () => { pickClose(); autoMsg('Pick a direction closed. Edit > Pick a direction... opens it again.'); };
