@@ -132,6 +132,11 @@ function osmToBase(osm, bbox, opt = {}) {
     const lt = +t.lanes || 0, two = fwd && back, est = !lt && !+t['lanes:forward'] && !+t['lanes:backward'];
     const dir = (tag) => Math.min(MAX_LANES, +t[tag] || (lt ? (two ? Math.max(1, Math.floor(lt / 2)) : lt) : osmDefLanes(cls)));
     const nlF = dir('lanes:forward'), nlB = dir('lanes:backward');
+    // real lane markings (turn:lanes, OSM order = left to right across the road), used at the junction the way ends
+    // at: net.js laneTagged. A two-way road needs the :forward/:backward form; plain turn:lanes there is ambiguous.
+    const tl = (s) => (s ? String(s).split('|').map((x) => x.split(';').map((y) => y.trim())) : undefined);
+    const tlF = tl(t['turn:lanes:forward'] || (two ? null : t['turn:lanes'])), tlB = tl(t['turn:lanes:backward'] || (two ? null : t['turn:lanes']));
+    const wayEnd = r.off + r.ids.length === r.way.nodes.length, wayStart = r.off === 0;
     let start = 0;
     for (let i = 1; i < r.ids.length; i++) {
       if (i < r.ids.length - 1 && use[r.ids[i]] < 2) continue;
@@ -141,8 +146,8 @@ function osmToBase(osm, bbox, opt = {}) {
       if (pts.length > 1 && a !== b) {
         nodes[a] = { x: pt[ids[0]][0], y: pt[ids[0]][1] }; nodes[b] = { x: pt[ids[ids.length - 1]][0], y: pt[ids[ids.length - 1]][1] };
         const id = `${r.way.id}.${start + r.off}`;
-        if (fwd) edges.push({ id: id + 'f', from: a, to: b, pts, ...props, nl: nlF, nlEst: est });
-        if (back) edges.push({ id: id + 'r', from: b, to: a, pts: pts.slice().reverse(), ...props, nl: nlB, nlEst: est });
+        if (fwd) edges.push({ id: id + 'f', from: a, to: b, pts, ...props, nl: nlF, nlEst: est, tl: wayEnd && i === r.ids.length - 1 ? tlF : undefined });
+        if (back) edges.push({ id: id + 'r', from: b, to: a, pts: pts.slice().reverse(), ...props, nl: nlB, nlEst: est, tl: wayStart && start === 0 ? tlB : undefined });
       }
       start = i;
     }
@@ -253,10 +258,13 @@ function mergeClusters(nodes, edges, sigs = []) {
     // keep the road's own end and add a stub to the merged center: the stub lies inside the junction box. (Moving the
     // end point itself bent a divided road's carriageway across the junction, and its approach direction with it -
     // a straight-through car read as a turn, so lanes, conflicts and priority were all wrong there.)
-    const stubA = f !== e.from && Math.hypot(pts[0][0] - nodes[f].x, pts[0][1] - nodes[f].y) > 0.5;
-    const stubB = t !== e.to && Math.hypot(pts[pts.length - 1][0] - nodes[t].x, pts[pts.length - 1][1] - nodes[t].y) > 0.5;
-    if (f !== e.from) { if (stubA) pts.unshift([nodes[f].x, nodes[f].y]); else pts[0] = [nodes[f].x, nodes[f].y]; }
-    if (t !== e.to) { if (stubB) pts.push([nodes[t].x, nodes[t].y]); else pts[pts.length - 1] = [nodes[t].x, nodes[t].y]; }
+    // (every end in a merged group, the kept node too: it moved to the center as well. Testing f !== e.from skipped
+    // the kept node's roads, which then ended up to ~30 m short of the junction and cars jumped the gap in one step)
+    const mA = !!to[e.from], mB = !!to[e.to];
+    const stubA = mA && Math.hypot(pts[0][0] - nodes[f].x, pts[0][1] - nodes[f].y) > 0.5;
+    const stubB = mB && Math.hypot(pts[pts.length - 1][0] - nodes[t].x, pts[pts.length - 1][1] - nodes[t].y) > 0.5;
+    if (mA) { if (stubA) pts.unshift([nodes[f].x, nodes[f].y]); else pts[0] = [nodes[f].x, nodes[f].y]; }
+    if (mB) { if (stubB) pts.push([nodes[t].x, nodes[t].y]); else pts[pts.length - 1] = [nodes[t].x, nodes[t].y]; }
     out.push({ ...e, from: f, to: t, pts, stubA: stubA || undefined, stubB: stubB || undefined });
   }
   return out;

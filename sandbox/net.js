@@ -298,16 +298,20 @@ function turnAngle(net, i, o) {
 // from the estimated plan (max green). Timing set by the user or read from a camera stays fixed-time.
 const ACT_MIN_G = 6, ACT_GAP = 2.5, ACT_STOPBAR = 12, ACT_CALL = 40;
 const actuated = (sg) => sg.estimated && !sg.fromCam;
-// distance from the stop line to the nearest car coming down approach eid (looks one road back on short pieces)
+// distance from the stop line to the nearest car coming down approach eid (looks one road back on short pieces).
+// Measured from the STOP LINE (box edge), where real loops sit: from the node center, a big merged junction's line
+// (box up to 40 m, line 20 m out) was never "on the detector" - a queue waiting at it gapped out after the 6 s
+// minimum green every cycle (Key Bridge into Georgetown backed up across the river)
 function approachGap(S, eid, back = 0, depth = 0) {
   const e = S.net.edges[eid];
+  const line = depth === 0 && S.net.junctions.has(e.to) ? boxOf(S, e.to) / 2 : 0, L = e.len - line;
   let best = Infinity;
   for (let l = 0; l < (e.nl || 1); l++) {
     const q = S.on[laneKey(eid, l)];
     if (!q) continue;
-    for (const c of q) { if (c.blk) continue; const d = back + e.len - c.s; best = Math.min(best, d - c.v * ACT_GAP); break; }
+    for (const c of q) { if (c.blk) continue; const d = back + L - c.s; best = Math.min(best, d - c.v * ACT_GAP); break; }
   }
-  if (best === Infinity && depth < 2 && back + e.len < ACT_CALL) for (const u of S.net.ins[e.from] || []) best = Math.min(best, approachGap(S, u, back + e.len, depth + 1));
+  if (best === Infinity && depth < 2 && back + L < ACT_CALL) for (const u of S.net.ins[e.from] || []) best = Math.min(best, approachGap(S, u, back + L, depth + 1));
   return best;   // <= ACT_STOPBAR: on the detector or due there within ACT_GAP s
 }
 function actuate(S) {
@@ -388,15 +392,65 @@ function laneRange(net, i, o) {
   if (!m) top.set(i, (m = new Map()));
   let r = m.get(o);
   if (!r) {
-    r = laneRule(net, i, o);
+    // all movements off this road at once, so no lane is left leading nowhere: a lane no rule covers (3-lane
+    // Whitehurst Fwy into a T whose straightest exit has one lane: curb lane -> everything right, inner lane -> the
+    // left, middle lane -> nothing) held every car that ended up in it at the line as "wrong lane" through green
+    // after green, and the freeway queue backed onto Key Bridge. It joins the nearest movement (curbward first).
+    const node = net.edges[i].to, back = net.edges[i].from, n = nlOf(net, i);
+    const outs = net.outs[node].filter((x) => net.edges[x].to !== back || net.outs[node].length === 1);
+    const tag = laneTagged(net, i, outs);   // the road's real lane markings where OSM has them, else the guess
+    const all = new Map(outs.map((x) => [x, tag?.get(x) || laneRule(net, i, x)]));
+    if (!all.has(o)) all.set(o, laneRule(net, i, o));
+    if (n > 1 && outs.length > 1) for (let l = 0; l < n; l++) {
+      if (outs.some((x) => { const q = all.get(x); return l >= q[0] && l <= q[1]; })) continue;
+      let bx = null, bd = Infinity;
+      for (const x of outs) {
+        const q = all.get(x), d = l < q[0] ? q[0] - l + 0.5 : l - q[1];
+        const dd = d + Math.abs(turnAngle(net, i, x)) * 0.01;   // tie: the straighter movement
+        if (dd < bd) { bd = dd; bx = x; }
+      }
+      const q = all.get(bx); all.set(bx, [Math.min(q[0], l), Math.max(q[1], l), q[2]]);
+    }
     // weave: roads merge and split again within a few car lengths (OSM puts the merge point at the end of the gore;
     // the real ramp runs alongside and drivers cross over before it). Lane-changing across 2-3 lanes in 25 m is
     // impossible, so every lane may take either branch there - otherwise half the cars missed their exit
-    if (net.flow?.[net.edges[i].to] === 'fork' && weaveBack(net, i))
-      r = [0, nlOf(net, i) - 1, r[2]];
-    m.set(o, r);
+    const weave = net.flow?.[node] === 'fork' && weaveBack(net, i);
+    for (const [x, q] of all) m.set(x, weave ? [0, n - 1, q[2]] : q);
+    r = m.get(o);
   }
   return r;
+}
+// Lane markings from OSM turn:lanes (e.tl, set by osm.js on the piece where the tagged way ends): per movement off
+// road i, [lo, hi, shift] for the lanes whose arrows point at it. Each arrow picks the exit nearest its angle on its
+// own side (through = the straightest exit within 70 deg). Exits no arrow points at (driveways, untagged turns) get
+// null and fall back to laneRule. Only at junctions (not ramp forks/merges, where the side-by-side rule already
+// matches the paint), and only when the arrow count equals the road's lane count, else the tag is stale.
+const TURN_ANG = { through: 0, none: 0, '': 0, merge_to_left: 0, merge_to_right: 0, slight_left: 0.6, left: 1.57, sharp_left: 2.4, slight_right: -0.6, right: -1.57, sharp_right: -2.4 };
+function laneTagged(net, i, outs) {
+  const e = net.edges[i], n = nlOf(net, i), tl = e.tl;
+  if (!tl || tl.length !== n || outs.length < 2 || !net.junctions.has(e.to) || net.flow?.[e.to]) return null;
+  if (tl.every((ts) => ts.every((t) => t === 'none' || t === ''))) return null;
+  const ang = outs.map((x) => turnAngle(net, i, x)), hit = new Map();
+  for (let l = 0; l < n; l++) for (const t of tl[(net.sg || 1) > 0 ? n - 1 - l : l]) {   // OSM lists left -> right; lane 0 = curb
+    const want = TURN_ANG[t];
+    if (want === undefined) continue;
+    let bx = -1, bd = Infinity;
+    ang.forEach((a, k) => {
+      if (want === 0 ? Math.abs(a) >= 1.22 : want > 0 ? a <= 0.2 : a >= -0.2) return;
+      if (Math.abs(a - want) < bd) { bd = Math.abs(a - want); bx = k; }
+    });
+    if (bx < 0) continue;
+    const r = hit.get(outs[bx]);
+    hit.set(outs[bx], r ? [Math.min(r[0], l), Math.max(r[1], l)] : [l, l]);
+  }
+  if (!hit.size) return null;
+  const res = new Map(), thr = outs[ang.reduce((b, a, k) => (Math.abs(a) < Math.abs(ang[b]) ? k : b), 0)];
+  for (const [x, [lo, hi]] of hit) {
+    // land curb-aligned, except a turn across traffic, which lands in the far road's inner lane
+    const across = !(x === thr && Math.abs(turnAngle(net, i, x)) < 1.22) && (net.sg || 1) * turnAngle(net, i, x) > 0;
+    res.set(x, [lo, hi, across ? nlOf(net, x) - 1 - hi : -lo]);
+  }
+  return res;
 }
 const WEAVE_LEN = 120;   // m, merge->split piece shorter than this is a free weave
 // does edge i end a short weave: a merge within WEAVE_LEN behind it, across plain one-in-one-out nodes (OSM often
@@ -808,7 +862,10 @@ function mayEnter(S, c, J) {
   const head = {};
   for (const o of S.claimAt[J.node] || []) {   // cars that claimed this junction (index built in stepNet)
     const k = o.claim;
-    if (o === c || !k || k.node !== J.node || (k.inEdge === J.inEdge && (k.inLane || 0) === (J.inLane || 0)) || k.inside || (k.red && !k.go) || (k.wrong && !k.go)) continue;
+    // (a car facing yellow/red that hasn't committed is stopping: not coming. Counting a stopping car on the yellow
+    // as oncoming kept the waiting left-turner from clearing in the yellow, its only chance against a steady stream)
+    if (o === c || !k || k.node !== J.node || (k.inEdge === J.inEdge && (k.inLane || 0) === (J.inLane || 0)) || k.inside || (k.red && !k.go) || (k.wrong && !k.go) ||
+      (signal && !k.go && signalState(S, J.node, k.inEdge) === 'Y')) continue;
     const hk = k.inEdge + '~' + (k.inLane || 0);   // front car of each LANE of each approach
     if (!head[hk] || k.dist < head[hk].claim.dist) head[hk] = o;
   }
@@ -865,8 +922,18 @@ function rerouteIfGridlocked(S, c, J, miss = false) {
     return true;
   }
   c.claim.fullSince = S.t;   // nowhere better right now: wait another minute before looking again
+  // safety net for a lane that leads nowhere it can use (no movement at all, or none it can re-plan from): after a
+  // minute of that a real driver forces the turn from the lane he's in. Logged per lane (S.deadLanes) so the cause
+  // gets found - laneRange's own fill should keep this at 0
+  if (wrong && S.t - (c.claim.wrongSince ??= S.t - WRONG_LANE_WAIT) >= DEAD_LANE_WAIT) {
+    c.claim.forced = true;
+    const key = J.inEdge + '~' + J.inLane;
+    const d = ((S.deadLanes ||= {})[key] ||= { node: J.node, inEdge: J.inEdge, lane: J.inLane, cars: 0 });
+    d.cars++;
+  }
   return false;
 }
+const DEAD_LANE_WAIT = 60;
 
 // camera car, or handed off by the camera under 5 s ago (twin.js)
 const camFresh = (S, c) => !!c.ext || (c.freedAt !== undefined && S.t - c.freedAt < 5);
@@ -929,7 +996,7 @@ function stepNet(S) {
     if (J) {
       if (!c.claim || c.claim.node !== J.node) { c.claim = { node: J.node, inEdge: J.inEdge, outEdge: J.outEdge, t: S.t, go: false, inside: false }; index(c); }
       c.claim.dist = J.dist; c.claim.inLane = J.inLane; c.claim.outLane = J.outLane;
-      const [llo, lhi] = laneRange(net, J.inEdge, J.outEdge), wrong = J.inLane < llo || J.inLane > lhi;
+      const [llo, lhi] = laneRange(net, J.inEdge, J.outEdge), wrong = !c.claim.forced && (J.inLane < llo || J.inLane > lhi);
       c.claim.wrong = wrong;   // can't go from this lane: holds no right-of-way over anyone
       const bx = boxOf(S, J.node), stopAt = J.dist - bx / 2 - 0.5;   // stop line
       const edge = J.dist - bx / 2, sig = signalState(S, J.node, J.inEdge);
@@ -941,10 +1008,23 @@ function stepNet(S) {
         const mustGo = c.v > 0.5 && edge + 1 < (c.v * c.v) / (2 * 6);
         // on red a car may only CONTINUE a commitment it already had; a car that was stopping and creeps over the
         // line must not newly commit (cross traffic already has green)
-        if (sig === 'R') { c.claim.go = c.claim.go && mustGo; if (c.claim.go && !c.claim.ran) { c.claim.ran = true; S.redRuns++; } }
+        if (sig === 'R') {
+          // a sneaker that couldn't clear during the yellow still may in the all-red (oncoming has stopped by then)
+          const sneak = c.claim.sneak && (c.claim.go || (S.t < c.claim.sneak && !wrong && mayEnter(S, c, J)));   // once rolling it finishes
+          c.claim.go = (c.claim.go && mustGo) || !!sneak;
+          if (c.claim.go && !sneak && !c.claim.ran) { c.claim.ran = true; S.redRuns++; }
+        }
         // shortcut: one comfortable-stop rule for yellow; per-driver yellow aggressiveness comes with driver traits
-        else if (sig === 'Y') c.claim.go = c.claim.go && edge < (c.v * c.v) / (2 * 3);
+        // ...except a left-turner already waiting AT the line through the green for a gap in oncoming traffic: a real
+        // one has pulled into the box and clears on the yellow / all-red (the 1-2 "sneakers" per cycle every
+        // permissive left relies on). Without it a steady opposing stream (35th St onto Key Bridge) starved the
+        // bridge's left turn through light after light, and the queue backed up across the river.
+        else if (sig === 'Y') {
+          if (c.claim.sneak === true) c.claim.sneak = S.t + SIG_Y + SIG_AR;   // clearance window ends with the all-red
+          c.claim.go = (c.claim.go && edge < (c.v * c.v) / (2 * 3)) || (!!c.claim.sneak && !wrong && mayEnter(S, c, J));
+        }
         else c.claim.go = mustGo || (!wrong && mayEnter(S, c, J));
+        if (sig === 'G' && !c.claim.go && !wrong && c.v < 0.5 && edge < 3 && moveLevel(S, J.node, J.inEdge, J.outEdge, true) === 0) c.claim.sneak = true;
       }
       // freeway exit / split (flow fork) reached in the wrong lane: real drivers don't stop on the freeway to wait
       // for a gap - they miss the exit and carry on, re-planning from the road their lane leads to. Decided at the
@@ -1212,4 +1292,4 @@ function topBlame(S, k = 5) {
 
 if (typeof module !== 'undefined') module.exports = { netLeaderOf, laneEnd, pickLane, NDEF, lhtAt, buildNet, edgePoint, ringBase, fig8Base, FIG8_ROUTE,
   FIG8_NO_BRIDGE, createNetSim, stageCrash, CRASH_FWY, CRASH_OTHER, addCar, placeEven, stepNet, netStats, topBlame, nRng, sortEdges, netLeaderOf,
-  movesConflict, turnAngle, signalState, edgeDir, laneKey, laneRange, behindInLane, laneOffset, laneAt, LANE_WIDTH };
+  movesConflict, turnAngle, signalState, edgeDir, laneKey, laneRange, laneRule, laneTagged, behindInLane, laneOffset, laneAt, LANE_WIDTH };
