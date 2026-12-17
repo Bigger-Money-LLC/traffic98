@@ -4,7 +4,9 @@
 # hand view (median px at 320x240 over ground points 15-120 m ahead; the benches' usual score).
 # Starts: 'pick' = the panel's pick at his pole mark; 'edge' = that pick with its heading fitted from straight edges.
 # Fans: plain = Snap as it ships; plus = the wider second try that also tries zoom (the Snap test switch).
-# Usage: python benchsnap.py [--limit N] [--only pick-plain,pick-plus,edge-plus] [--missing]
+# Usage: python benchsnap.py [--limit N] [--only pick-plain,pick-plus,edge-plus,split-plain] [--missing] [--grp hwy|int] [--out NAME]
+#   --grp: only that group's views; --out: results go to NAME.json / NAME.txt instead of snap-bench
+#   'split' start = the pick with its height by road type (benchhwy.js)
 #   --missing: keep the views already in snap-bench.json and run only the ones that were skipped (reasons are listed)
 #   -> data/handbench/results/snap-bench.json and snap-bench.txt (also printed)
 import base64, io, json, math, os, sys, tempfile, time, urllib.request
@@ -74,8 +76,10 @@ def main():
     a = sys.argv[1:]
     lim = int(a[a.index('--limit') + 1]) if '--limit' in a else None
     only = a[a.index('--only') + 1].split(',') if '--only' in a else ['pick-plain', 'pick-plus', 'edge-plus']
-    jobs = json.load(open(os.path.join(R, 'data', 'handbench', 'snapjobs.json')))['jobs'][:lim]
-    RJ = os.path.join(R, 'data', 'handbench', 'results', 'snap-bench.json')
+    grp = a[a.index('--grp') + 1] if '--grp' in a else None
+    base = a[a.index('--out') + 1] if '--out' in a else 'snap-bench'
+    jobs = [j for j in json.load(open(os.path.join(R, 'data', 'handbench', 'snapjobs.json')))['jobs'] if not grp or j['grp'] == grp][:lim]
+    RJ = os.path.join(R, 'data', 'handbench', 'results', base + '.json')
     out = []
     if '--missing' in a and os.path.exists(RJ):   # keep the views that already ran; run only the ones skipped last time
         out = [r for r in json.load(open(RJ)) if not r.get('skipped')]
@@ -109,7 +113,7 @@ def main():
         s = [r for r in out if g == 'all' or r['grp'] == g]
         if not s: continue
         lines.append(f"[{g}] {len(s)} views")
-        for st in ('pick', 'edge'):
+        for st in ('pick', 'edge', 'split'):
             x = [r['start'].get(st) for r in s if st in r['start']]
             if x: lines.append(f"  start {st:5s}        median {med(x):4.0f} px; within 20 px {pct(x, 20)}; within 40 px {pct(x, 40)}")
         for v in only:
@@ -121,6 +125,6 @@ def main():
         lines.append(f"[skipped] {len(sk)} views")
         for r in sk: lines.append(f"  {r['name']} ({r['grp']}): {r['skipped'][:160]}")
     txt = '\n'.join(lines); print('\n' + txt)
-    open(os.path.join(R, 'data', 'handbench', 'results', 'snap-bench.txt'), 'w').write(txt + '\n')
+    open(os.path.join(R, 'data', 'handbench', 'results', base + '.txt'), 'w').write(txt + '\n')
 
 if __name__ == '__main__': main()

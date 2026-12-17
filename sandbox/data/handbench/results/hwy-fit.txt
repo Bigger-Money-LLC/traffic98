@@ -1,0 +1,54 @@
+[all] 39 views
+  pick      median  108 px; within 20 px 0%; within 40 px 8%
+  prior     median  103 px; within 20 px 0%; within 40 px 10%
+  priorTilt median  108 px; within 20 px 3%; within 40 px 8%
+  split     median   99 px; within 20 px 0%; within 40 px 10%
+  splitH    median   90 px; within 20 px 0%; within 40 px 10%
+  vpShip    median  148 px; within 20 px 0%; within 40 px 3%
+  vp        median  125 px; within 20 px 0%; within 40 px 5%
+  handAim   median   58 px; within 20 px 0%; within 40 px 26%
+  heading off: pick 11.3 -> vp 21.3 deg; tilt off: pick 5.7 -> vp 8.3 deg; vp beats pick 26%; his aim scores at least the fit 8%
+[int] 21 views
+  pick      median  101 px; within 20 px 0%; within 40 px 10%
+  prior     median   86 px; within 20 px 0%; within 40 px 10%
+  priorTilt median   86 px; within 20 px 5%; within 40 px 10%
+  split     median   91 px; within 20 px 0%; within 40 px 14%
+  splitH    median   91 px; within 20 px 0%; within 40 px 10%
+  vpShip    median  118 px; within 20 px 0%; within 40 px 5%
+  vp        median   97 px; within 20 px 0%; within 40 px 5%
+  handAim   median   46 px; within 20 px 0%; within 40 px 33%
+  heading off: pick 13.2 -> vp 21.6 deg; tilt off: pick 5.7 -> vp 6.9 deg; vp beats pick 33%; his aim scores at least the fit 14%
+[hwy] 18 views
+  pick      median  131 px; within 20 px 0%; within 40 px 6%
+  prior     median  119 px; within 20 px 0%; within 40 px 11%
+  priorTilt median  138 px; within 20 px 0%; within 40 px 6%
+  split     median  101 px; within 20 px 0%; within 40 px 6%
+  splitH    median   88 px; within 20 px 0%; within 40 px 11%
+  vpShip    median  169 px; within 20 px 0%; within 40 px 0%
+  vp        median  182 px; within 20 px 0%; within 40 px 6%
+  handAim   median   85 px; within 20 px 0%; within 40 px 17%
+  heading off: pick 10.1 -> vp 19.4 deg; tilt off: pick 5.7 -> vp 8.4 deg; vp beats pick 17%; his aim scores at least the fit 0%
+[hwy: interstates] 6 views
+  pick      median   89 px; within 20 px 0%; within 40 px 17%
+  prior     median  105 px; within 20 px 0%; within 40 px 17%
+  priorTilt median  100 px; within 20 px 0%; within 40 px 17%
+  split     median   99 px; within 20 px 0%; within 40 px 0%
+  splitH    median   88 px; within 20 px 0%; within 40 px 17%
+  vpShip    median  112 px; within 20 px 0%; within 40 px 0%
+  vp        median  182 px; within 20 px 0%; within 40 px 0%
+  handAim   median   97 px; within 20 px 0%; within 40 px 17%
+  heading off: pick 14.3 -> vp 19.4 deg; tilt off: pick 8.6 -> vp 14.9 deg; vp beats pick 17%; his aim scores at least the fit 0%
+[hwy: other mile-marker roads] 12 views
+  pick      median  132 px; within 20 px 0%; within 40 px 0%
+  prior     median  122 px; within 20 px 0%; within 40 px 8%
+  priorTilt median  139 px; within 20 px 0%; within 40 px 0%
+  split     median  101 px; within 20 px 0%; within 40 px 8%
+  splitH    median   92 px; within 20 px 0%; within 40 px 8%
+  vpShip    median  208 px; within 20 px 0%; within 40 px 0%
+  vp        median  195 px; within 20 px 0%; within 40 px 8%
+  handAim   median   85 px; within 20 px 0%; within 40 px 17%
+  heading off: pick 10.1 -> vp 19.8 deg; tilt off: pick 5.7 -> vp 8.4 deg; vp beats pick 17%; his aim scores at least the fit 0%
+split prior interstate: h 21.2 m, tilt 13, zoom 62 deg (16 hand views)
+split prior otherMM: h 10.0 m, tilt 13, zoom 60 deg (13 hand views)
+split prior int: h 10.0 m, tilt 22, zoom 76 deg (46 hand views)
+priors from his hand views (not PTZ): hwy h 15.1 m, tilt 13, zoom 60 deg; int h 10.0 m, tilt 22, zoom 76 deg
