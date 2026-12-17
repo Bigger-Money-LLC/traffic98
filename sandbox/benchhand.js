@@ -53,7 +53,11 @@ function readImg(f) {
 // ---------- cases ----------
 const shared = JSON.parse(fs.readFileSync(path.join(DATA, 'shared-calib.json'), 'utf8')).cams;
 function handViews(c) { return (c.views && c.views.length ? c.views : [c]).filter((v) => v.manual && v.cam); }
+// cameras marked PTZ (data/ptz-cams.json, the app's PTZ marks list): left out of the hwy/int scores, reported as ptz.
+// --no-ptzlist groups them the old way (by their hand views and name only).
+const PTZLIST = new Set(argv.includes('--no-ptzlist') || !fs.existsSync(path.join(DATA, 'ptz-cams.json')) ? [] : JSON.parse(fs.readFileSync(path.join(DATA, 'ptz-cams.json'), 'utf8')).cams);
 function group(name, c, a, g) {
+  if (PTZLIST.has(name)) return 'ptz';
   const hv = handViews(c), yaws = hv.map((v) => comp(v.cam.yaw));
   if (yaws.some((y) => yaws.some((z) => diff(y, z) > 25))) return 'ptz';   // hand views looking different ways: it swings
   // a mile-marker camera watches the highway; one named "X at Y" watches a junction, even on US-1 or Lee Hwy

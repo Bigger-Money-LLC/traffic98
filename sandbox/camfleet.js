@@ -85,7 +85,7 @@ function fleetLoad(s) {   // saved calibration -> ground picture (if shown) + pr
     const go = () => { if (!FLEET.cams.has(s.i)) return; s.ptz = newPtz(); loadCamModel(saved, s); groundFor(s.cam, s.camP).catch(() => {}); };
     if (s.v.videoWidth) go(); else s.v.addEventListener('loadedmetadata', go, { once: true });
   } else if (!saved) {   // not lined up yet: shown dimmed at once where its road says it looks (campose.js), until aligned
-    const go = () => { if (FLEET.cams.get(s.i) === s && !s.camP && !s.estP) estimateCam(s, s.v.videoWidth, s.v.videoHeight); };
+    const go = () => { if (FLEET.cams.get(s.i) === s && !s.camP && !s.estP && !ptzSkip(s.cam.name)) estimateCam(s, s.v.videoWidth, s.v.videoHeight); };   // marked PTZ (test setting): left to the user
     if (s.v.videoWidth) go(); else s.v.addEventListener('loadedmetadata', go, { once: true });
   }
 }
@@ -139,7 +139,7 @@ async function fleetAlign(s) {
 function fleetAlignNext() {   // one at a time, nearest the middle of the screen first, only cameras in view
   if (FLEET.aligning || !A || !A.net || document.hidden || driveOn()) return;   // drive mode: no auto-align
   const s = [...FLEET.cams.values()].filter((q) => q.cam && q.v && q.v.readyState >= 2 && !q.camP && (!q.alignTried || (q.darkT && !lowLight(q.cam))) && !q.inWin && !sameCam(q) && !camOff(q) &&
-    !localStorage.getItem('twin:' + q.cam.name) && camInArea(q.cam) && fleetOnScreen(q)).sort((a, b) => a.rank - b.rank)[0];
+    !localStorage.getItem('twin:' + q.cam.name) && !ptzSkip(q.cam.name) && camInArea(q.cam) && fleetOnScreen(q)).sort((a, b) => a.rank - b.rank)[0];
   if (s) fleetAlign(s);
 }
 function fleetDrop(i) {
