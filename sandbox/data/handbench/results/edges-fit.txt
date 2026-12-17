@@ -1,0 +1,32 @@
+
+[not PTZ, all] 39 views
+  ceil    median   37 px; within 20 px 33%; within 40 px 56%
+  aimOnly median   61 px; within 20 px 10%; within 40 px 31%
+  pick    median  108 px; within 20 px 0%; within 40 px 8%
+  edge    median  101 px; within 20 px 0%; within 40 px 13%
+  fit beats pick 51%; truth scores higher than pick 62%; fit higher than truth 59%
+  heading off: pick 11.3 -> fit 7.0 deg; tilt off: pick |5.7| -> fit |5.7| deg; zoom within x1.3: pick 46% -> fit 46%
+
+[still matches] 18 views
+  ceil    median   32 px; within 20 px 28%; within 40 px 61%
+  aimOnly median   60 px; within 20 px 17%; within 40 px 33%
+  pick    median  108 px; within 20 px 0%; within 40 px 11%
+  edge    median   94 px; within 20 px 0%; within 40 px 17%
+  fit beats pick 44%; truth scores higher than pick 67%; fit higher than truth 56%
+  heading off: pick 14.5 -> fit 7.7 deg; tilt off: pick |5.7| -> fit |5.7| deg; zoom within x1.3: pick 44% -> fit 44%
+
+[int] 21 views
+  ceil    median   32 px; within 20 px 29%; within 40 px 57%
+  aimOnly median   43 px; within 20 px 19%; within 40 px 43%
+  pick    median  101 px; within 20 px 0%; within 40 px 10%
+  edge    median   94 px; within 20 px 0%; within 40 px 19%
+  fit beats pick 43%; truth scores higher than pick 67%; fit higher than truth 62%
+  heading off: pick 13.2 -> fit 5.4 deg; tilt off: pick |5.7| -> fit |5.7| deg; zoom within x1.3: pick 38% -> fit 38%
+
+[hwy] 18 views
+  ceil    median   39 px; within 20 px 39%; within 40 px 56%
+  aimOnly median   94 px; within 20 px 0%; within 40 px 17%
+  pick    median  131 px; within 20 px 0%; within 40 px 6%
+  edge    median  128 px; within 20 px 0%; within 40 px 6%
+  fit beats pick 61%; truth scores higher than pick 56%; fit higher than truth 56%
+  heading off: pick 10.1 -> fit 7.7 deg; tilt off: pick |5.7| -> fit |5.7| deg; zoom within x1.3: pick 56% -> fit 56%

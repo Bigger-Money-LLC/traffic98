@@ -1,0 +1,21 @@
+
+[not PTZ] 18 views
+  ceil  median   32 px; within 20 px 28%; within 40 px 61%
+  pick  median  108 px; within 20 px 0%; within 40 px 11%
+  act   median   80 px; within 20 px 0%; within 40 px 17%
+  fit beats pick 44%; truth scores higher than pick 50%; fit scores higher than truth 94%
+  fit off: heading 9.4 deg, tilt |9.8| deg, zoom within x1.3 28%, height |3.0| m
+
+[not PTZ, int] 16 views
+  ceil  median   38 px; within 20 px 25%; within 40 px 56%
+  pick  median  111 px; within 20 px 0%; within 40 px 13%
+  act   median   78 px; within 20 px 0%; within 40 px 19%
+  fit beats pick 50%; truth scores higher than pick 50%; fit scores higher than truth 100%
+  fit off: heading 8.3 deg, tilt |10.2| deg, zoom within x1.3 31%, height |3.0| m
+
+[not PTZ, hwy] 2 views
+  ceil  median   25 px; within 20 px 50%; within 40 px 100%
+  pick  median   72 px; within 20 px 0%; within 40 px 0%
+  act   median  129 px; within 20 px 0%; within 40 px 0%
+  fit beats pick 0%; truth scores higher than pick 50%; fit scores higher than truth 50%
+  fit off: heading 14.6 deg, tilt |2.8| deg, zoom within x1.3 0%, height |3.7| m

@@ -1,0 +1,23 @@
+Dec 17 alignment push (Justin: "get the auto alignment mastered"). 39 hand views on pole-mark cameras, not PTZ-marked,
+not "moved" (18 of them "still matches today"). Score: median px between his hand view and the result at 320x240,
+ground points 15-120 m ahead. Start: the pick-a-direction panel's pick at his pole mark (the heading he would click).
+
+Where the pick's 108 px come from (pick with one setting taken from his view; /tmp scratch on benchedges rows):
+  pick                                   108 px (8% within 40 px)
+  + his heading                           65 px (26%)
+  + his heading and height                49 px (31%)
+  + his tilt / zoom / height alone       107 / 103 / 88 px
+  his whole aim at the pole spot          37 px (56%)   the rest is pole spot vs where he put the camera (5.6 m median)
+  Heading matters most, then height. Road-kind height says 19 m on highways; his non-PTZ highway views here are ~10.6 m
+  (all his highway views: 10.6 / 19.6 / 24.8 m at 25 / 50 / 75%), so height is not one number per road kind.
+
+1. Straight edges vs the map's road directions (benchedges.js --mode yaw; edges-fit.txt): heading only.
+   Heading off 11.3 -> 7.0 deg (intersections 13.2 -> 5.4, highways 10.1 -> 7.7); px 108 -> 101 (int 101 -> 94).
+   Fitting tilt and zoom from edges too made them worse (tilt 5.7 -> 12.6 deg off): keep it to heading.
+2. Where cars move vs the map's lanes (benchactivity.js; activity-fit.txt): 18 still-matching views, 108 -> 80 px median,
+   but better than the pick on only 44%, and the fit beats his own aim's score 94% of the time: 16 s dawn clips are too
+   short at quiet corners (some show no moving car). Needs minutes of watching, which the app could do, not the bench.
+3. Height from lane spacing (lanes ~3.6 m apart; /tmp scratch): not reliable, it locks onto every other line
+   (I-495 47.4: 11.8 m vs his 22.5 m). Dropped.
+4. Snap at scale: only on Soap (aerial photo + matcher). benchsnap.py runs Snap from the pick and from the edge-heading
+   pick on all 39 views (snapjobs.json from benchsnapjobs.js) -> results/snap-bench.txt.
