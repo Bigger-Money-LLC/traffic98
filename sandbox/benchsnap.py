@@ -4,7 +4,8 @@
 # hand view (median px at 320x240 over ground points 15-120 m ahead; the benches' usual score).
 # Starts: 'pick' = the panel's pick at his pole mark; 'edge' = that pick with its heading fitted from straight edges.
 # Fans: plain = Snap as it ships; plus = the wider second try that also tries zoom (the Snap test switch).
-# Usage: python benchsnap.py [--limit N] [--only pick-plain,pick-plus,edge-plus]
+# Usage: python benchsnap.py [--limit N] [--only pick-plain,pick-plus,edge-plus] [--missing]
+#   --missing: keep the views already in snap-bench.json and run only the ones that were skipped (reasons are listed)
 #   -> data/handbench/results/snap-bench.json and snap-bench.txt (also printed)
 import base64, io, json, math, os, sys, tempfile, time, urllib.request
 import numpy as np
@@ -17,9 +18,15 @@ W, H = 320, 240
 
 def tile(z, x, y):
     f = os.path.join(TILES, f'{z}_{x}_{y}.jpg')
-    if not os.path.exists(f):
-        req = urllib.request.Request(AERIAL.format(z=z, x=x, y=y), headers={'User-Agent': 'traffic98-bench'})
-        with urllib.request.urlopen(req, timeout=30) as r: data = r.read()
+    if not os.path.exists(f):   # the tile server drops requests now and then: 3 tries, waiting a bit longer each time
+        for k in range(3):
+            try:
+                req = urllib.request.Request(AERIAL.format(z=z, x=x, y=y), headers={'User-Agent': 'traffic98-bench'})
+                with urllib.request.urlopen(req, timeout=30) as r: data = r.read()
+                break
+            except Exception:
+                if k == 2: raise
+                time.sleep(2 + 4 * k)
         with open(f, 'wb') as o: o.write(data)
     return Image.open(f).convert('RGB')
 
@@ -34,7 +41,7 @@ def aerial(p, proj):   # the app's aerialFor: z19 mosaic around the pose + pixel
         for tx in range(tx0, tx1 + 1):
             try: im.paste(tile(z, tx, ty), ((tx - tx0) * 256, (ty - ty0) * 256)); got += 1
             except Exception: pass
-    if got < 0.7 * (tx1 - tx0 + 1) * (ty1 - ty0 + 1): raise RuntimeError('aerial tiles did not load')
+    if got < 0.7 * (tx1 - tx0 + 1) * (ty1 - ty0 + 1): raise RuntimeError(f'aerial tiles did not load ({got} of {(tx1 - tx0 + 1) * (ty1 - ty0 + 1)})')
     def P(px, py):
         X, Y = tx0 * 256 + px, ty0 * 256 + py
         lo = X / n * 360 - 180; la = math.atan(math.sinh(math.pi * (1 - 2 * Y / n))) * 180 / math.pi
@@ -68,14 +75,20 @@ def main():
     lim = int(a[a.index('--limit') + 1]) if '--limit' in a else None
     only = a[a.index('--only') + 1].split(',') if '--only' in a else ['pick-plain', 'pick-plus', 'edge-plus']
     jobs = json.load(open(os.path.join(R, 'data', 'handbench', 'snapjobs.json')))['jobs'][:lim]
+    RJ = os.path.join(R, 'data', 'handbench', 'results', 'snap-bench.json')
     out = []
+    if '--missing' in a and os.path.exists(RJ):   # keep the views that already ran; run only the ones skipped last time
+        out = [r for r in json.load(open(RJ)) if not r.get('skipped')]
+        done = {r['name'] for r in out}; jobs = [j for j in jobs if j['name'] not in done]
+        print(f"{len(out)} views already done; running the {len(jobs)} that were skipped", flush=True)
     for i, j in enumerate(jobs):
         try:
             rgba = np.asarray(Image.open(os.path.join(R, j['still'])).convert('RGBA').resize((W, H)), np.uint8)
             fr = base64.b64encode(rgba.tobytes()).decode()
             aer, aff = aerial(j['pick'], j['proj'])
         except Exception as e:
-            print(f"[{i + 1}/{len(jobs)}] {j['name']}: skipped ({e})", flush=True); continue
+            print(f"[{i + 1}/{len(jobs)}] {j['name']}: skipped ({e})", flush=True)
+            out.append({'name': j['name'], 'grp': j['grp'], 'skipped': f'{type(e).__name__}: {e}'}); json.dump(out, open(RJ, 'w')); continue
         row = {'name': j['name'], 'grp': j['grp'], 'start': {}, 'snap': {}}
         for v in only:
             st, fan = v.split('-')
@@ -86,11 +99,12 @@ def main():
             row['snap'][v] = {'ok': bool(r.get('ok')), 'inliers': r.get('inliers'), 'px': px_err(j['hand'], r['p']) if r.get('p') else None, 's': round(time.time() - t, 1)}
         out.append(row)
         print(f"[{i + 1}/{len(jobs)}] {j['name']}: start {row['start']} -> " + ', '.join(f"{k} {v['px'] and round(v['px'])} px ({v['inliers']} pts{', kept' if v['ok'] else ''})" for k, v in row['snap'].items()), flush=True)
-        json.dump(out, open(os.path.join(R, 'data', 'handbench', 'results', 'snap-bench.json'), 'w'))
+        json.dump(out, open(RJ, 'w'))
     lines = []
     def med(x):
         x = sorted(v for v in x if v is not None); return x[len(x) // 2] if x else float('nan')
     def pct(x, t): return f"{round(100 * sum(1 for v in x if v is not None and v <= t) / max(1, len(x)))}%"
+    sk = [r for r in out if r.get('skipped')]; out = [r for r in out if not r.get('skipped')]
     for g in ('all', 'int', 'hwy'):
         s = [r for r in out if g == 'all' or r['grp'] == g]
         if not s: continue
@@ -103,6 +117,9 @@ def main():
             x = [(r['snap'][v]['px'] if r['snap'][v]['ok'] else r['start'][v.split('-')[0]]) for r in s if v in r['snap']]
             k = sum(1 for r in s if v in r['snap'] and r['snap'][v]['ok']); tt = med([r['snap'][v]['s'] for r in s if v in r['snap']])
             lines.append(f"  snap {v:11s}  median {med(x):4.0f} px; within 20 px {pct(x, 20)}; within 40 px {pct(x, 40)}; sure on {k}/{len(x)}; {tt:.0f} s each")
+    if sk:
+        lines.append(f"[skipped] {len(sk)} views")
+        for r in sk: lines.append(f"  {r['name']} ({r['grp']}): {r['skipped'][:160]}")
     txt = '\n'.join(lines); print('\n' + txt)
     open(os.path.join(R, 'data', 'handbench', 'results', 'snap-bench.txt'), 'w').write(txt + '\n')
 
