@@ -24,6 +24,8 @@ function osmQuery(bbox) {
 // file, so they must agree to the character). bld: 0 roads, 1 roads + buildings, 2 buildings only
 function osmCellQuery(bbox, bld) {
   if (bld === 2) return `[out:json][timeout:90];way["building"](${bbox.join(',')});out geom;`;
+  // going-out spots (tod.js OUT.KIND): bars, restaurants, clubs, theatres - points, or a building's center
+  if (bld === 3) return `[out:json][timeout:90];nwr["amenity"~"^(nightclub|bar|pub|biergarten|theatre|cinema|restaurant)$"](${bbox.join(',')});out center;`;
   const q = osmQuery(bbox);
   return bld === 1 || bld === true ? q.replace('out body;', 'out body;way["building"](' + bbox.join(',') + ');out geom;') : q;
 }
@@ -402,6 +404,7 @@ function spawnTick(S, vph, maxCars = 600, inside = 0) {
     if (S.cars.length >= maxCars) continue;
     let w = L ? L.ew : S.entries.map((b) => b.w);
     if (S.tod && S.tod.b) w = w.map((x, i) => x * todEntry(S, S.entries[i].id));   // rush hour: commute-way entries busier
+    if (S.out && S.out.go) w = w.map((x, i) => x * outEntry(S, S.entries[i].id));   // evening: roads in toward the bars busier
     let x = S.drng() * w.reduce((a, b) => a + b, 0), k = 0;
     while ((x -= w[k]) > 0 && k < w.length - 1) k++;
     const trip = tripFrom(S, S.entries[k].id, S.drng, true);

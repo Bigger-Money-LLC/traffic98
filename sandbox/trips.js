@@ -225,7 +225,8 @@ function tripFrom(S, first, rnd, fromEdge = false) {
     // leaving the map: no decay on a small map (wherever it's going is past the edge anyway); across a whole city the
     // far side's exits are a long drive away, and trips there were ~2x too long on average (19 km in DC)
     if (!d.park) return d.w * (T.big && !fromEdge ? Math.exp(-dd / DECAY_M) : 1);
-    return d.w * (fromEdge ? 1 : Math.exp(-dd / DECAY_M)) * (dd < 250 ? 0.1 : 1) * (S.tod && S.tod.b ? todDest(S, d.id) : 1);   // nobody drives 2 blocks
+    // (outDest: evening, a stop on a bar/restaurant strip pulls up to 7x - from inside the map and from the border)
+    return d.w * (fromEdge ? 1 : Math.exp(-dd / DECAY_M)) * (dd < 250 ? 0.1 : 1) * (S.tod && S.tod.b ? todDest(S, d.id) : 1) * outDest(S, d.id);   // nobody drives 2 blocks
   });
   const tot = w.reduce((a, b) => a + b, 0);
   for (let tries = 0; tries < 8 && tot > 0; tries++) {
@@ -257,5 +258,6 @@ if (typeof module !== 'undefined') {
   const N = require('./net.js');
   Object.assign(globalThis, { edgePoint: N.edgePoint, turnAngle: N.turnAngle, nRng: N.nRng });
   globalThis.todDest ||= require('./tod.js').todDest;
+  globalThis.outDest ||= require('./tod.js').outDest;
   module.exports = { tripLots, tripSetup, tripFrom, tripRest, pathTo, borderNodes, isLocal, ORIG_PER_M2, FRONTAGE };
 }

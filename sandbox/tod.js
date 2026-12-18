@@ -97,7 +97,61 @@ function todDest(S, id) {
 }
 const todTurn = (S, id) => Math.exp(TOD.TURN * todLean(S, id));
 
+// ---- going out (bars, restaurants, clubs, theatres): evening trips INTO nightlife districts ----
+// Thursday 5 pm on Key Bridge: inbound to Georgetown backed up into Rosslyn while outbound flowed - the PM rush lean
+// alone says the opposite (everyone heads home). Strength by weekday (0 Sun .. 6 Sat), ramping in from 4 pm, full
+// 5:30-10 pm; Fri/Sat run till 2 am. Weekend brunch midday; Sunday evening quiet.
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const OUT = { DAY: [0.3, 0.25, 0.25, 0.3, 0.65, 1, 1], DEST: 6, ENTRY: 1, R: 200, KIND: { nightclub: 3, bar: 2, pub: 2, biergarten: 2, theatre: 2, cinema: 1.5, restaurant: 1 } };
+const OUT_TAGS = Object.keys(OUT.KIND).join('|');
+function outAt(h, dow) {
+  h = ((h % 24) + 24) % 24;
+  const ramp = (a, b) => Math.max(0, Math.min(1, h - a, b - h));
+  const late = dow === 5 || dow === 6;
+  // happy hour builds 4-5:30 pm (Key Bridge was already backed up at 5), full through dinner, fades out by 11 pm / 2 am
+  let g = OUT.DAY[dow] * Math.max(0, Math.min(1, (h - 16) / 1.5, (late ? 26 : 23) - h));
+  if (h < 3) g = Math.max(g, (dow === 6 || dow === 0 ? 1 : 0) * Math.min(1, 2.5 - h));   // after midnight: yesterday's Fri/Sat night
+  if (dow === 0 || dow === 6) g = Math.max(g, 0.5 * ramp(10, 15));   // weekend brunch
+  return Math.max(0, Math.min(1, g));
+}
+function outLabel(g) { return g < 0.05 ? '' : ` | going out: ${Math.round(g * 100)}% (bars/restaurants busier)`; }
+// spots: [{ x, y, w }] in the map's meters (kinds weighted by OUT.KIND). S.out = { go, fun: {edge: 0..1 nightlife
+// nearby}, u: {edge: -1..1 heading toward the nightlife's weighted center} }; nothing when the map has no spots.
+function outSet(S, go, spots) {
+  if (!spots || !spots.length) { S.out = null; return; }
+  if (S.out && S.out.spots === spots) { S.out.go = go; return; }
+  const net = S.net, G = OUT.R * 2, grid = new Map(), key = (x, y) => Math.floor(x / G) + ',' + Math.floor(y / G);
+  let cx = 0, cy = 0, tw = 0;
+  for (const p of spots) { const k = key(p.x, p.y); (grid.get(k) || grid.set(k, []).get(k)).push(p); cx += p.x * p.w; cy += p.y * p.w; tw += p.w; }
+  cx /= tw; cy /= tw;
+  const fun = {}, u = {};
+  let mx = 0;
+  for (const e of net.list) {
+    const m = edgePoint(e, e.len / 2), gx = Math.floor(m.x / G), gy = Math.floor(m.y / G);
+    let f = 0;
+    for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) for (const p of grid.get(gx + dx + ',' + (gy + dy)) || []) f += p.w * Math.exp(-Math.hypot(p.x - m.x, p.y - m.y) / OUT.R);
+    fun[e.id] = f; mx = Math.max(mx, f);
+    const a = net.nodes[e.from], z = net.nodes[e.to];
+    u[e.id] = (Math.hypot(a.x - cx, a.y - cy) - Math.hypot(z.x - cx, z.y - cy)) / Math.max(1, Math.hypot(z.x - a.x, z.y - a.y));
+  }
+  for (const id in fun) fun[id] /= mx || 1;
+  S.out = { go, spots, fun, u, cx, cy };
+}
+// a stop's pull: up to 1 + DEST x near the busiest strip; an entry road heading toward the strip gets busier
+const outDest = (S, id) => (S.out && S.out.go ? 1 + OUT.DEST * S.out.go * S.out.fun[id] : 1);
+const outEntry = (S, id) => (S.out && S.out.go ? Math.max(0.3, 1 + OUT.ENTRY * S.out.go * Math.max(-1, Math.min(1, S.out.u[id] || 0))) : 1);
+// OSM elements (nodes, or ways/relations with center) -> spots in meters
+function outSpots(els, proj) {
+  const out = [];
+  for (const x of els || []) {
+    const w = x.tags && OUT.KIND[x.tags.amenity], p = x.center || x;
+    if (!w || p.lat == null) continue;
+    out.push({ x: (p.lon - proj.lon0) * proj.kx, y: (p.lat - proj.lat0) * proj.ky, w });
+  }
+  return out;
+}
+
 if (typeof module !== 'undefined') {
   globalThis.edgePoint ||= require('./net.js').edgePoint;
-  module.exports = { CITIES, TOD, cityNear, rushAt, rushLabel, todSet, todLean, todEntry, todInside, todDest, todTurn };
+  module.exports = { CITIES, TOD, cityNear, rushAt, rushLabel, todSet, todLean, todEntry, todInside, todDest, todTurn, DAYS, OUT, OUT_TAGS, outAt, outLabel, outSet, outDest, outEntry, outSpots };
 }

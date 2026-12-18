@@ -132,7 +132,7 @@
       <button id="liveBtn" title="Real incidents, closures, speeds and cameras (Maryland feeds)">Live data</button>
     </div>
     <div class="row"><label for="vph" title="Share of a typical weekday rush hour. Each road gets traffic for its size: lanes x what a lane of that kind of road carries.">Traffic</label><input id="vph" type="range" min="5" max="100" step="5" value="30"><output id="vphO"></output></div>
-    <div class="row" title="Rush-hour direction: from 6 to 10 am traffic heads toward the nearest big city's downtown, from 3 to 7 pm away from it (full strength 7-9 am and 4-6 pm). Now = this device's clock. Pick an hour to start the sim's own clock there; it then runs with the sim."><label for="todSel">Time of day</label><select id="todSel"></select><output id="todO" style="white-space: normal"></output></div>
+    <div class="row" title="Rush-hour direction: from 6 to 10 am traffic heads toward the nearest big city's downtown, from 3 to 7 pm away from it (full strength 7-9 am and 4-6 pm). Now = this device's clock. Pick an hour to start the sim's own clock there; it then runs with the sim. Evenings also send trips to bars and restaurants (going out): a little Mon-Wed, more on Thursday, most on Friday and Saturday."><label for="todSel">Time of day</label><select id="todSel"></select><select id="daySel" title="Day of the week (going-out traffic)"></select><output id="todO" style="white-space: normal"></output></div>
     <fieldset>
       <legend>View</legend>
       <div class="checks">
@@ -435,7 +435,7 @@ function saveArea() {
   saveTimer = setTimeout(() => {
     // a region is ~100+ MB of map data - one upload that size crashed the tab: store just its box (pieces are cached on disk)
     const d = A.raw.city ? { name: A.raw.name, bbox: A.raw.bbox, edits: A.edits, city: true }
-      : { name: A.raw.name, bbox: A.raw.bbox, osm: A.raw.osm, buildings: A.raw.buildings, edits: A.edits };
+      : { name: A.raw.name, bbox: A.raw.bbox, osm: A.raw.osm, buildings: A.raw.buildings, spots: A.raw.spots, edits: A.edits };
     fetch('lastarea', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) }).catch(() => {});
   }, 500);
 }
@@ -446,6 +446,14 @@ async function restoreArea() {
   if (!d || !Array.isArray(d.bbox) || !d.osm || !Array.isArray(d.osm.elements)) d = T98_SAMPLE;   // first run / no server: the built-in Rosslyn sample
   loadArea(d);
   if (Array.isArray(d.edits) && d.edits.length) { A.edits = d.edits; rebuild(); }   // closures / signal edits come back with the area
+  if (!d.spots) spotsLater(d);   // (the built-in Rosslyn sample too: Georgetown's bars are across the bridge)
+}
+// an area saved before going-out spots existed: fetch them (roads come from the cache) and attach, no reload
+async function spotsLater(d) {
+  try {
+    const o = await osmLoad(d.bbox, {});
+    if (A && A.raw === d) { d.spots = o.spots; A.spots = outSpots(o.spots, A.proj); if (S) S.out = null; todTick(true); }
+  } catch (e) { console.warn('going-out spots:', e); }
 }
 function loadArea(d) {
   const oldProj = A && A.proj;   // the metric plane is re-anchored to the new bbox's center below: remember the old one
@@ -455,6 +463,7 @@ function loadArea(d) {
   const net = buildNet(base);
   const hasRev = d.osm.elements.some((e) => e.tags && e.tags.oneway === 'reversible');
   A = { name: d.name, base, net, net0: net, edits: [], proj: base.proj, revKey: JSON.stringify(revSt), hasRev, city: !!d.city, cols: {} };
+  A.spots = outSpots(d.spots, A.proj);   // bars / restaurants / clubs: evening going-out trips head there (tod.js)
   A.raw = d;   // keep the source data so the last area can be re-saved to disk on every change
   // Demand comes from the roads themselves: every road entering the map brings lanes x a per-lane rush-hour flow for
   // its class (osm.js PER_LANE), so a 5-lane freeway gets ~5x a ramp and far more than a side street. The Traffic
@@ -956,7 +965,7 @@ async function loadCity(saved) {
     await new Promise((r) => setTimeout(r, 50));
     await mapReady;
     if (!osm.roads.some((x) => x.type === 'way')) throw new Error('No drivable roads in this view.');
-    loadArea({ name, bbox, osm: { elements: osm.roads }, buildings: [], city: true });
+    loadArea({ name, bbox, osm: { elements: osm.roads }, buildings: [], spots: osm.spots, city: true });
     if (saved && Array.isArray(saved.edits) && saved.edits.length) { A.edits = saved.edits; rebuild(); }
     if (!saved) map.fitBounds([[w, s], [e, n]], { duration: 0 });
   } catch (err) {
@@ -1261,6 +1270,8 @@ $('vph').oninput = vphOut; vphOut();
   const sel = $('todSel'), fmt = (h) => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
   sel.innerHTML = '<option value="now">Now</option>' + Array.from({ length: 24 }, (_, h) => `<option value="${h}">${fmt(h)}</option>`).join('') + '<option value="off">Off (no rush direction)</option>';
   sel.onchange = () => { if (S) S.todT0 = S.t; todTick(true); };
+  $('daySel').innerHTML = '<option value="today">Today</option>' + DAYS.map((d, i) => `<option value="${i}">${d}</option>`).join('');
+  $('daySel').onchange = () => todTick(true);
 }
 // Reversible lanes (reversible.js): VDOT/Transurban schedule for the 95/395 Express Lanes, overridden by the live
 // status (serve.js /lanestatus -> expresslanes.com) when the clock is "Now"; noon rule for other reversible roads.
@@ -1283,6 +1294,13 @@ function revLabel() {
   const live = REV_LIVE && ($('todSel').value === 'now') ? ' (live)' : ' (schedule)';
   return A.base.edges.some((e) => e.rev) || s.va95 === 'X' ? ` | 95/395 Express: ${REV_TXT[s.va95]}${live}` : '';
 }
+// day of the week (0 Sun): today's, or the picked one - plus the days the sim's own clock has run past midnight
+function todDay() {
+  const v = $('daySel').value, t = $('todSel').value;
+  const d0 = v === 'today' || v === '' ? new Date().getDay() : +v;
+  if (t === 'now' || t === '' || t === 'off') return d0;
+  return (d0 + Math.floor((+t + ((S ? S.t - (S.todT0 || 0) : 0) / 3600)) / 24)) % 7;
+}
 function todHour() {
   const v = $('todSel').value;
   if (v === 'off') return null;
@@ -1302,8 +1320,10 @@ function todTick(force) {
   const h = todHour(), b = h === null || !A.city ? 0 : rushAt(h);
   if (A.city) todSet(S, b, (A.city.lon - A.proj.lon0) * A.proj.kx, (A.city.lat - A.proj.lat0) * A.proj.ky);
   else S.tod = null;
-  const hh = h === null ? '' : `${Math.floor(h) % 12 || 12}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'} - `;
-  const txt = (h === null ? 'off' : hh + rushLabel(b, A.city)) + revLabel();
+  const dow = todDay(), go = h === null ? 0 : outAt(h, dow);
+  outSet(S, go, A.spots);
+  const hh = h === null ? '' : `${DAYS[dow]} ${Math.floor(h) % 12 || 12}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'} - `;
+  const txt = (h === null ? 'off' : hh + rushLabel(b, A.city) + (A.spots.length ? outLabel(go) : '')) + revLabel();
   if (force || txt !== todShown) { todShown = txt; $('todO').textContent = txt; }
 }
 $('colorBy').onchange = drawLegend; drawLegend();
@@ -1395,7 +1415,7 @@ async function loadBox(bbox, name, quiet = false) {   // quiet: auto-load while 
     const nRoads = roads.elements.filter((e) => e.type === 'way').length;
     if (nRoads < 3) throw new Error('No drivable roads in this view.');
     await mapReady;   // clicked before the map finished starting up: wait, don't fail
-    loadArea({ name, bbox, osm: roads, buildings });
+    loadArea({ name, bbox, osm: roads, buildings, spots: osm.spots });
   } catch (err) {
     console.error(err); window.lastLoadError = String(err && err.stack || err);
     if (quiet) return false;
@@ -1488,8 +1508,9 @@ const osmMsg = (what) => (st) => { $('busyMsg').textContent = `${what}... ${st.d
 // roads (+ buildings) for bbox -> { roads: OSM nodes + highway ways, blds: building ways with geometry, n, fresh, hits }
 async function osmLoad(bbox, opts = {}) {
   const jobs = gridCells(bbox, OSMC.G).map((c) => ['r', c]);
+  jobs.push(...gridCells(bbox, OSMC.G).map((c) => ['p', c]));   // going-out spots (tod.js): light, so on every map size
   if (opts.bld) jobs.push(...gridCells(bbox, OSMC.GB).map((c) => ['b', c]));
-  const roads = new Map(), blds = new Map(), st = { done: 0, n: jobs.length, fresh: 0, hits: 0 };
+  const roads = new Map(), blds = new Map(), spots = new Map(), st = { done: 0, n: jobs.length, fresh: 0, hits: 0 };
   let next = 0;
   if (opts.progress) opts.progress(st);
   await Promise.all([0, 1, 2].map(async () => {   // 3 at a time
@@ -1498,13 +1519,14 @@ async function osmLoad(bbox, opts = {}) {
       let els;
       if (had && Date.now() - had.t < OSMC.days * 864e5) { els = had.e; st.hits++; }
       else {
-        const j = await overpass(c, kind === 'b' ? 2 : 0);
+        const j = await overpass(c, kind === 'b' ? 2 : kind === 'p' ? 3 : 0);
         els = kind === 'r' ? j.elements.filter((x) => x.type === 'node' || (x.tags && x.tags.highway))
+          : kind === 'p' ? j.elements.filter((x) => x.tags && x.tags.amenity).map((x) => ({ type: x.type, id: x.id, lat: x.lat, lon: x.lon, center: x.center, tags: { amenity: x.tags.amenity } }))
           : j.elements.filter((x) => x.type === 'way' && x.tags && x.tags.building && x.geometry);
         if (!j.cached) st.fresh++;
         cellPut(key, { t: Date.now(), e: els });
       }
-      const into = kind === 'r' ? roads : blds;
+      const into = kind === 'r' ? roads : kind === 'p' ? spots : blds;
       for (const x of els) into.set(x.type + x.id, x);   // a road crossing two squares comes with both: kept once
       st.done++;
       if (opts.progress) opts.progress(st);
@@ -1521,7 +1543,7 @@ async function osmLoad(bbox, opts = {}) {
   }
   const inB = (p) => p.lat >= s && p.lat <= n && p.lon >= w && p.lon <= e;
   return { roads: [...[...nd.values()].filter((x) => keep.has(x.id)), ...ways],
-    blds: [...blds.values()].filter((x) => x.geometry.some(inB)), n: st.n, fresh: st.fresh, hits: st.hits };
+    blds: [...blds.values()].filter((x) => x.geometry.some(inB)), spots: [...spots.values()].filter((x) => inB(x.center || x)), n: st.n, fresh: st.fresh, hits: st.hits };
 }
 
 async function overpass(bbox, bld) {   // public Overpass servers are flaky: one retry before giving up. bld: 0 roads, 1 roads + buildings, 2 buildings only
